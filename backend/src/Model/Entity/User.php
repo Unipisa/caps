@@ -41,6 +41,12 @@ use App\Model\Entity\Attachment;
 class User extends Entity implements IdentityInterface
 {
     /**
+     * Exclude password hashes from all array and JSON representations, including associations.
+     * The stored hash remains available to the authentication password checker.
+     */
+    protected array $_hidden = ['password'];
+
+    /**
      * Fields that can be mass assigned using newEntity() or patchEntity().
      *
      * Note that when '*' is set to true, this allows all unspecified fields to
