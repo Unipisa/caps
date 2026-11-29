@@ -31,8 +31,9 @@ class StateChangingActionsTest extends MyIntegrationTestCase
             'FormAttachments' => ['id' => 1, 'user_id' => 1, 'form_id' => 1, 'mimetype' => 'text/plain'],
         ] as $name => $fields) {
             $table = $this->getTableLocator()->get($name);
-            if ($name !== 'FormAttachments') {
-                $fields += $table->get(1)->extract($table->getSchema()->columns());
+            $sample = $table->find()->first();
+            if ($sample !== null) {
+                $fields += $sample->extract($table->getSchema()->columns());
             }
             $entity = $table->newEmptyEntity();
             foreach ($fields as $field => $value) {
