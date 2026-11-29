@@ -38,14 +38,14 @@ class FormsController extends RestController {
         $forms = $this->Forms->find('all', 
             [ 'contain' => FormsController::$associations ]);
 
-        $forms = $this->applyDataDateFilter($forms);
-        $forms = $this->applyFilters($forms);
-
         // Check permissions
         if (!$this->user->isAdmin() && $this->user['id'] != $this->request->getQuery('user_id')) {
             $this->JSONResponse(ResponseCode::Forbidden);
             return;
         }
+
+        $forms = $this->applyDataDateFilter($forms);
+        $forms = $this->applyFilters($forms);
 
         // clean the resulting data
         foreach($forms as $form) {
