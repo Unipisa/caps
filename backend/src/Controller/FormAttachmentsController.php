@@ -73,9 +73,9 @@ class FormAttachmentsController extends AppController
         $attachment = new FormAttachment();
 
         if ($this->request->is('post')) {
-            $user = $this->Attachments->Users->find()->where([ 'username' => $this->user['username'] ])->firstOrFail();
+            $user = $this->FormAttachments->Users->find()->where([ 'username' => $this->user['username'] ])->firstOrFail();
             $attachment['user_id'] = $user['id'];
-            $attachment['proposal_id'] = $this->request->getData('proposal_id');
+            $attachment['form_id'] = $this->request->getData('form_id');
             $attachment['comment'] = $this->request->getData('comment');
 
             $secrets = $this->getSecrets();
@@ -85,9 +85,9 @@ class FormAttachmentsController extends AppController
                 $this->Flash->error('Selezionare un file da caricare, o inserire un commento');
 
                 return $this->redirect([
-                    'controller' => 'proposals',
+                    'controller' => 'forms',
                     'action' => 'view',
-                    $attachment['proposal_id']
+                    $attachment['form_id']
                 ]);
             }
 
@@ -98,9 +98,9 @@ class FormAttachmentsController extends AppController
                     $this->Flash->error('Impossibile caricare un file vuoto');
 
                     return $this->redirect([
-                        'controller' => 'proposals',
+                        'controller' => 'forms',
                         'action' => 'view',
-                        $attachment['proposal_id']
+                        $attachment['form_id']
                     ]);
                 }
 
@@ -164,7 +164,7 @@ class FormAttachmentsController extends AppController
         }
 
         return $this->redirect([
-            'controller' => 'proposals',
+            'controller' => 'forms',
             'action' => 'view',
             $form_id
         ]);

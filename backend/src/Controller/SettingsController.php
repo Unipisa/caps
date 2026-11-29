@@ -50,12 +50,12 @@ class SettingsController extends AppController
             $data = $this->request->getData();
 
             foreach ($data as $field => $value) {
-                $this->Settings->query()->update()
+                $this->Settings->updateQuery()
                     ->set([ 'value' => $value ])
                     ->where([ 'field' => $field ])
                     ->execute();
             }
-            $this->redirect(['action' => 'index']);
+            return $this->redirect(['action' => 'index']);
         }
     }
 }
