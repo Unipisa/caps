@@ -25,12 +25,15 @@ class StateChangingActionsTest extends MyIntegrationTestCase
         // Unused catalogue records can be deleted without hitting usage checks.
         foreach ([
             'Degrees' => ['id' => 2, 'name' => 'Unused degree', 'years' => 3, 'academic_year' => 2026],
-            'Curricula' => ['id' => 2, 'name' => 'Unused curriculum', 'degree_id' => 1, 'credits' => 180],
+            'Curricula' => ['id' => 2, 'name' => 'Unused curriculum', 'degree_id' => 1, 'credits_per_year' => '60,60,60'],
             'Exams' => ['id' => 2, 'name' => 'Unused exam', 'code' => 'CSRF', 'credits' => 6, 'sector' => 'MAT/01'],
             'Groups' => ['id' => 2, 'name' => 'Unused group', 'degree_id' => 1],
             'FormAttachments' => ['id' => 1, 'user_id' => 1, 'form_id' => 1, 'mimetype' => 'text/plain'],
         ] as $name => $fields) {
             $table = $this->getTableLocator()->get($name);
+            if ($name !== 'FormAttachments') {
+                $fields += $table->get(1)->extract($table->getSchema()->columns());
+            }
             $entity = $table->newEmptyEntity();
             foreach ($fields as $field => $value) {
                 $entity->set($field, $value);
