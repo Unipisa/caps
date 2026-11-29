@@ -18,6 +18,18 @@ class RecordSecurityTest extends MyIntegrationTestCase
         'app.Documents', 'app.FormAttachments', 'app.DegreeSessions',
     ];
 
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        // The 20221020081713 migration changes these columns to datetime only on MySQL.
+        // Match that schema in SQLite tests so TimestampBehavior remains enabled.
+        $schema = $this->getTableLocator()->get('Forms')->getSchema();
+        foreach (['modified', 'date_submitted', 'date_managed'] as $field) {
+            $schema->setColumnType($field, 'datetime');
+        }
+    }
+
     public static function unauthorizedPatches(): array
     {
         $cases = [];
