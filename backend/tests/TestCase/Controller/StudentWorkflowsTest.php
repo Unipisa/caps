@@ -46,7 +46,7 @@ class StudentWorkflowsTest extends EndpointTestCase
     {
         $cases = [];
         foreach ([
-            ['/attachments/view/1', 'Lorem ipsum dolor sit amet', 'lorem.txt', true],
+            ['/attachments/view/1', 'proposal file 1', 'lorem.txt', true],
             ['/form-attachments/view/1', 'form file 1', 'form-1.txt', false],
             ['/thesis-defenses/attachment/1', 'thesis file 1', 'thesis-1.txt', false],
         ] as [$path, $bytes, $filename, $supervisor]) {

@@ -26,12 +26,15 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
     ];
 
     private mixed $previousAdminToken;
+    private mixed $previousDebug;
     private array $actorHeaders = [];
 
     public function setUp(): void
     {
         parent::setUp();
         $this->previousAdminToken = Configure::read('AdminToken');
+        $this->previousDebug = Configure::read('debug');
+        Configure::write('debug', false);
         Configure::write('AdminToken', ['token' => 'endpoint-test-token', 'username' => 'alice.verdi']);
         DateTime::setTestNow(new DateTime('2026-06-01 12:00:00', 'UTC'));
 
@@ -57,7 +60,10 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
                 'data' => json_encode(['answer' => "form $id"])]);
             $this->copyRecord('Proposals', 1, ['id' => $id, 'user_id' => $user, 'state' => $state]);
         }
-        $this->getTableLocator()->get('Attachments')->updateAll(['created' => '2026-06-01 10:00:00'], []);
+        // Legacy fixture streams are reused across data-provider cases; seed stable bytes explicitly.
+        $this->getTableLocator()->get('Attachments')->updateAll(
+            ['created' => '2026-06-01 10:00:00', 'data' => 'proposal file 1'], []
+        );
         foreach ([1 => 1, 2 => 2] as $id => $form) {
             $this->seed('FormAttachments', ['id' => $id, 'form_id' => $form, 'user_id' => $id === 1 ? 1 : 3,
                 'filename' => "form-$id.txt", 'mimetype' => 'text/plain', 'data' => "form file $id", 'comment' => "comment $id"]);
@@ -85,6 +91,7 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
     {
         DateTime::setTestNow();
         Configure::write('AdminToken', $this->previousAdminToken);
+        Configure::write('debug', $this->previousDebug);
         parent::tearDown();
     }
 
@@ -171,7 +178,8 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
         foreach ($tables as $name) {
             $table = $this->getTableLocator()->get($name);
             $finder = in_array($name, ['Documents', 'Attachments'], true) ? 'withData' : 'all';
-            $rows = $table->find($finder)->orderBy(['id' => 'ASC'])->all();
+            $order = array_fill_keys((array)$table->getPrimaryKey(), 'ASC');
+            $rows = $table->find($finder)->orderBy($order)->all();
             $snapshot[$name] = [];
             foreach ($rows as $row) {
                 $fields = $row->extract($table->getSchema()->columns());
