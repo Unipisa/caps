@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { describe, it } = require('node:test');
 const { JSDOM } = require('jsdom');
 const { buildSync } = require('esbuild');
 const Module = require('node:module');

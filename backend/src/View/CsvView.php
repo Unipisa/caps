@@ -39,7 +39,7 @@ class CsvView extends SpreadsheetView
      */
     public function render(?string $template = null, string|false|null $layout = null): string
     {
-        $spreadsheet = $this->renderSpreadsheet(false);
+        $spreadsheet = $this->renderSpreadsheet(false, true);
 
         $writer = new Csv($spreadsheet);
         ob_start();
@@ -48,3 +48,4 @@ class CsvView extends SpreadsheetView
         return (string)ob_get_clean();
     }
 }
+

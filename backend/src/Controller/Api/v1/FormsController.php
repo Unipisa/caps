@@ -132,35 +132,51 @@ class FormsController extends RestController {
     }
 
     public function patch($id) {
-        $form = $this->Forms->get($id, [ 'contain' => FormsController::$associations ]); // TODO: catch exception
-        $payload = json_decode($this->request->getBody());
+        $form = $this->Forms->get($id, ['contain' => self::$associations]);
 
-        if (!$form || !($this->user['admin'] || $this->user['id'] == $form['user_id'])) {
-            // don't leak information:
-            // if the form does not exist give the same error as if you cannot access it
-            $this->JSONResponse(ResponseCode::Error, null, 'The current user can not edit this form or form does not exist.');
+        if (!$this->user['admin'] && $this->user['id'] != $form['user_id']) {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot edit this form.');
+            return;
         }
 
-        foreach($payload as $field => $value) {
-            if ($field == "state") {
-                // Solo il proprietario e l'amministratore possono modifica
-                if ($this->user['admin'] || $form['state'] == "draft") {
-                    $form[$field] = $value;
-                    $form["date_managed"] = DateTime::now();
-                } else {
-                    $this->JSONResponse(ResponseCode::Error, null, 'Cannot change a submitted form');
-                    return;
-                }
-            } else if ($field == "data") {
-                if ($form['state'] == "draft") {
-                    $form[$field] = $value;
-                } else {
-                    $this->JSONResponse(ResponseCode::Error, null, 'Cannot modify the data of a submitted form');
-                    return;
-                }
-            }
+        $payload = json_decode((string)$this->request->getBody());
+        if (!$payload instanceof \stdClass) {
+            $this->JSONResponse(ResponseCode::BadRequest, null, 'Expected a JSON object.');
+            return;
         }
-        $this->Forms->save($form);
+
+        $hasState = property_exists($payload, 'state');
+        $hasData = property_exists($payload, 'data');
+        if ($hasState && !in_array($payload->state, ['draft', 'submitted', 'approved', 'rejected'], true)) {
+            $this->JSONResponse(ResponseCode::BadRequest, null, 'Invalid form state.');
+            return;
+        }
+
+        // Authorize the entire patch against the saved state before applying any fields.
+        if ($hasState && !$this->user['admin'] && (
+            $form['state'] !== 'draft' || !in_array($payload->state, ['draft', 'submitted'], true)
+        )) {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot make this state transition.');
+            return;
+        }
+        if ($hasData && $form['state'] !== 'draft') {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'Cannot modify the data of a non-draft form.');
+            return;
+        }
+
+        if ($hasData) {
+            $form['data'] = $payload->data;
+        }
+        if ($hasState) {
+            $form['state'] = $payload->state;
+            $form['date_managed'] = DateTime::now();
+        }
+
+        if (!$this->Forms->save($form)) {
+            $this->JSONResponse(ResponseCode::Error, null, 'Error while saving the form.');
+            return;
+        }
+
         $this->JSONResponse(ResponseCode::Ok, $form);
     }
 
