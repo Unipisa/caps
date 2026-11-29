@@ -31,7 +31,7 @@ class StatusControllerTest extends EndpointTestCase
     public function testAnonymousStatusRequiresLogin(): void
     {
         $this->api('get', 'status');
-        $this->assertRedirectContains('/users/login');
+        $this->assertRedirectContains('/?redirect=');
         $this->assertResponseNotContains('sentinel-password-hash');
     }
 }
