@@ -22,13 +22,13 @@ class LogsController extends RestController {
         $logs = $this->Logs->find('all', 
             [ 'contain' => LogsController::$associations ]);
 
-        $logs = $this->applyFilters($logs);
-
         // Check permissions
         if (!$this->user->isAdmin()) {
             $this->JSONResponse(ResponseCode::Forbidden);
             return;
         }
+
+        $logs = $this->applyFilters($logs);
 
         $this->JSONResponse(ResponseCode::Ok, $logs);
     }

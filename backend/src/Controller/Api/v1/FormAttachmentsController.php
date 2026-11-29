@@ -21,6 +21,9 @@ class FormAttachmentsController extends RestController {
             $d = $d->where([ 'Forms.user_id' => $this->user->id ]);
         }
 
+        $d = $d->selectAllExcept($this->FormAttachments, ['data'])
+            ->select($this->FormAttachments->Users)
+            ->select($this->FormAttachments->Forms);
         $d = $this->applyFilters($d);
 
         $this->JSONResponse(ResponseCode::Ok, $d);
@@ -55,6 +58,7 @@ class FormAttachmentsController extends RestController {
             return;
         }
 
+        unset($d['data']);
         $this->JSONResponse(ResponseCode::Ok, $d);
     }
 

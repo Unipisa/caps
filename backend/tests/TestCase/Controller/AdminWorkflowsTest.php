@@ -202,20 +202,75 @@ class AdminWorkflowsTest extends EndpointTestCase
 
     public static function selectedExports(): array
     {
-        return [['degrees', 'degrees'], ['curricula', 'curricula'], ['exams', 'exams'], ['groups', 'groups'], ['forms', 'forms']];
+        return [['degrees', 'degrees'], ['curricula', 'curricula'], ['exams', 'exams'], ['groups', null], ['forms', null]];
     }
 
     #[DataProvider('selectedExports')]
-    public function testJsonExportsRespectSelection(string $path, string $key): void
+    public function testJsonExportsRespectSelection(string $path, ?string $key): void
     {
         $this->asActor('admin');
         $this->get("/$path/index.json?selection[]=1");
         $this->assertResponseOk();
         $data = json_decode((string)$this->_response->getBody(), true);
-        $this->assertSame([1], $this->recordIds($data[$key]));
+        $this->assertSame([1], $this->recordIds($key === null ? $data : $data[$key]));
         $this->assertNoPassword($data);
         $this->get("/$path/index.json?selection[]=bad");
         $this->assertResponseCode(400);
+    }
+
+    public static function bulkProposalActions(): array
+    {
+        $cases = [];
+        foreach (['approve' => 'approved', 'reject' => 'rejected', 'resubmit' => 'submitted', 'redraft' => 'draft', 'delete' => null] as $action => $state) {
+            foreach (['owner', 'supervisor', 'admin'] as $actor) {
+                $cases["$action/$actor"] = [$action, $state, $actor];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('bulkProposalActions')]
+    public function testBulkProposalActionsAreAdminOnlyAndAffectOnlySelection(string $action, ?string $state, string $actor): void
+    {
+        $this->asActor($actor);
+        $before = $this->snapshot(['Proposals', 'Logs']);
+        $other = $this->getTableLocator()->get('Proposals')->get(2)->toArray();
+        $this->enableCsrfToken();
+        $this->post('/proposals', [$action => 1, 'selection' => [3]]);
+        if ($actor !== 'admin') {
+            $this->assertResponseCode(403);
+            $this->assertEquals($before, $this->snapshot(['Proposals', 'Logs']));
+            $this->assertMailCount(0);
+            return;
+        }
+        $this->assertRedirect();
+        $table = $this->getTableLocator()->get('Proposals');
+        if ($state === null) {
+            $this->assertFalse($table->exists(['id' => 3]));
+        } else {
+            $this->assertSame($state, $table->get(3)->state);
+        }
+        $this->assertEquals($other, $table->get(2)->toArray());
+        $this->assertMailCount(in_array($action, ['approve', 'reject'], true) ? 1 : 0);
+    }
+
+    #[DataProvider('curriculumLinks')]
+    public function testCurriculumLinkDeletionIsAdminOnly(string $path, string $tableName, string $actor): void
+    {
+        $fields = ['id' => 99, 'curriculum_id' => 1, 'year' => 1, 'position' => 1];
+        $fields[$tableName === 'CompulsoryExams' ? 'exam_id' : 'group_id'] = 1;
+        $this->seed($tableName, $fields);
+        $this->asActor($actor);
+        $before = $this->snapshot([$tableName, 'Curricula', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post("/$path/delete/99");
+        if ($actor === 'admin') {
+            $this->assertRedirect('/curricula/edit/1');
+            $this->assertFalse($this->getTableLocator()->get($tableName)->exists(['id' => 99]));
+        } else {
+            $this->assertResponseCode(403);
+            $this->assertEquals($before, $this->snapshot([$tableName, 'Curricula', 'Logs']));
+        }
     }
 
 }

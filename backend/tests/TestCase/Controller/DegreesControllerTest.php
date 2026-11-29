@@ -103,14 +103,5 @@ class DegreesControllerTest extends MyIntegrationTestCase
         $this->assertResponseNotContains('Degree that must not be exported');
     }
 
-    /**
-     * Test add method
-     *
-     * @return void
-     */
-    public function testAdd()
-    {
-        $this->markTestIncomplete('Not implemented yet.');
-    }
 
 }

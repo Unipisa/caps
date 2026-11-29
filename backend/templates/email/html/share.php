@@ -22,7 +22,8 @@
  */
     $this->extend('/email/html/proposal_base');
     $url = $this->Url->build([
-        "controller" => "proposals",
+        "prefix" => false,
+        "controller" => "Proposals",
         "action" => "view",
         $proposal['id'],
         "?" => ["secret" => $proposal_auth['secret']],
