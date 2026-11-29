@@ -279,7 +279,7 @@ class WriteEndpointsTest extends EndpointTestCase
         $before = $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']);
         $this->api($method, $path, ['state' => 'approved', 'admin' => true, 'user_id' => 1,
             'form_id' => 1, 'filename' => 'anonymous.txt', 'mimetype' => 'text/plain', 'data' => base64_encode('forged')]);
-        $this->assertRedirectContains('/?redirect=');
+        $this->assertRedirect('/');
         $this->assertEquals($before, $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']));
         $this->assertMailCount(0);
     }
