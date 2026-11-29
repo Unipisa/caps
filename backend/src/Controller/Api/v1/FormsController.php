@@ -49,7 +49,7 @@ class FormsController extends RestController {
 
         // clean the resulting data
         foreach($forms as $form) {
-            $form['data'] = json_decode($form['data']);
+            $form['data'] = is_string($form['data']) ? json_decode($form['data']) : $form['data'];
             unset($form['user']['password']);
             unset($form['form_template']['text']);
             unset($form['form_template']['code']);
@@ -97,7 +97,7 @@ class FormsController extends RestController {
     public function get($id) {
         try {
             $form = $this->Forms->get($id, [ 'contain' => FormsController::$associations ]);
-            $form['data'] = json_decode($form['data']);
+            $form['data'] = is_string($form['data']) ? json_decode($form['data']) : $form['data'];
         }
         catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound);
@@ -196,7 +196,7 @@ class FormsController extends RestController {
         error_log("share form ".$id);
         try {
             $form = $this->Forms->get($id, [ 'contain' => array_merge(FormsController::$associations, [ 'FormAuths' ]) ]);
-            $form['data_expanded'] = json_decode($form['data']);
+            $form['data_expanded'] = is_string($form['data']) ? json_decode($form['data']) : $form['data'];
         } catch (\Exception $e) {
             $this->log($e);
             $this->JSONResponse(ResponseCode::NotFound, null, "Form not found");
