@@ -81,7 +81,7 @@ class WriteEndpointsTest extends EndpointTestCase
             $data = $response['data'];
             $this->assertSame('uploaded.txt', $data['filename']);
             $id = $data['id'];
-            $stored = $this->getTableLocator()->get($table)->get($id, finder: 'withData');
+            $stored = $this->getTableLocator()->get($table)->get($id, finder: $table === 'Documents' ? 'withData' : 'all');
             $this->assertSame('uploaded bytes', stream_get_contents($stored->data));
             $author = in_array($actor, ['admin', 'bearer'], true) ? 2 : 1;
             $this->assertSame($author, $stored->get($resource === 'documents' ? 'owner_id' : 'user_id'));

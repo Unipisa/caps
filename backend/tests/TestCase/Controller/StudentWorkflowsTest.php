@@ -25,7 +25,7 @@ class StudentWorkflowsTest extends EndpointTestCase
         $this->asActor($actor);
         $this->get("/$resource/view/1");
         if ($actor === 'anonymous') {
-            $this->assertRedirectContains('/users/login');
+            $this->assertRedirectContains('/?redirect=');
         } elseif (!$allowed) {
             $this->assertResponseCode(403);
         } else {
@@ -64,7 +64,7 @@ class StudentWorkflowsTest extends EndpointTestCase
         $this->asActor($actor);
         $this->get($path);
         if ($actor === 'anonymous') {
-            $this->assertRedirectContains('/users/login');
+            $this->assertRedirectContains('/?redirect=');
         } elseif (!$allowed) {
             $this->assertResponseCode(403);
             $this->assertResponseNotContains($bytes);
