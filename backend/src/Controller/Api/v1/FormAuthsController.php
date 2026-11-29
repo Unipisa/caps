@@ -7,18 +7,21 @@ use App\Model\Entity\FormAuth;
 
 class FormAuthsController extends RestController {
     public static $associations = [ 'Forms' ];
-    public $allowedFilters = [ 'user_id' => Integer::class, 'form_id' => Integer::class];
+    public $allowedFilters = [
+        'user_id' => ['type' => Integer::class, 'dbfield' => 'Forms.user_id'],
+        'form_id' => Integer::class,
+    ];
 
     public function index() {
         $d = $this->FormAuths->find('all', 
             [ 'contain' => FormAuthsController::$associations ]
         );
 
-        $d = $this->applyFilters($d);
-
         if (!$this->user->isAdmin()) {
-            $d = $d->where(['user_id' => $this->user['id']]);
+            $d = $d->where(['Forms.user_id' => $this->user['id']]);
         }
+
+        $d = $this->applyFilters($d);
 
         foreach($d as $x) {
             unset($x['secret']);
