@@ -40,9 +40,6 @@ class ErrorController extends AppController
     {
         parent::initialize();
 
-        $this->loadComponent('RequestHandler', [
-            'enableBeforeRedirect' => false,
-        ]);
     }
 
     /**
@@ -53,7 +50,7 @@ class ErrorController extends AppController
      */
     public function beforeRender(\Cake\Event\EventInterface $event)
     {
-        parent::beforeRender($event);
+        // Error responses use the exception renderer's serialization, not export projection.
         $this->viewBuilder()->setTemplatePath('Error');
     }
 }

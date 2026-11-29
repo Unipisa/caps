@@ -146,6 +146,7 @@ class ReadEndpointsTest extends EndpointTestCase
         $response = $this->apiResponse($allowed ? 200 : 403);
         if (!$allowed) {
             $this->assertEmpty($response['data']);
+            $this->assertNull($response['pagination']['total']);
             return;
         }
         $actual = $this->recordIds($response['data']);
