@@ -61,4 +61,41 @@ class EndpointRegressionsTest extends EndpointTestCase
             $this->assertSame('form backend upload', stream_get_contents($row->data));
         }
     }
+    public static function sharedAttachmentReads(): array
+    {
+        return [['view', true], ['signatures', true], ['view', false], ['signatures', false]];
+    }
+
+    #[DataProvider('sharedAttachmentReads')]
+    public function testProposalSharingGrantsOnlyItsOwnAttachmentReads(string $action, bool $valid): void
+    {
+        $this->copyRecord('Attachments', 1, ['id' => 2, 'proposal_id' => 3,
+            'filename' => 'private.txt', 'data' => 'unrelated private file']);
+        $this->asActor('other');
+        $secret = $valid ? 'Lorem ipsum dolor sit amet' : 'invalid-secret';
+        $extension = $action === 'signatures' ? '.json' : '';
+        $this->get("/attachments/$action/1$extension?secret=" . urlencode($secret));
+        $this->assertResponseCode($valid ? 200 : 403);
+        if ($valid && $action === 'view') {
+            $this->assertSame('proposal file 1', (string)$this->_response->getBody());
+        }
+        if ($valid && $action === 'signatures') {
+            $this->assertSame(['signatures' => []], json_decode((string)$this->_response->getBody(), true));
+        }
+        $this->get("/attachments/$action/2$extension?secret=" . urlencode($secret));
+        $this->assertResponseCode(403);
+        $this->assertResponseNotContains('unrelated private file');
+    }
+
+    public function testSharingSecretCannotDeleteAnExistingAttachment(): void
+    {
+        $this->asActor('other');
+        $before = $this->snapshot(['Attachments', 'Proposals', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post('/attachments/delete/1?secret=' . urlencode('Lorem ipsum dolor sit amet'));
+        $this->assertResponseCode(403);
+        $this->assertEquals($before, $this->snapshot(['Attachments', 'Proposals', 'Logs']));
+        $this->assertMailCount(0);
+    }
+
 }

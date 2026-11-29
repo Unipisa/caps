@@ -217,4 +217,45 @@ class StudentWorkflowsTest extends EndpointTestCase
         $this->assertEquals($before, $this->snapshot(['Forms', 'Logs']));
     }
 
+    public static function signatureReaders(): array
+    {
+        $cases = [];
+        foreach (['attachments', 'form-attachments'] as $path) {
+            foreach (['owner', 'other', 'supervisor', 'admin'] as $actor) {
+                $cases[] = [$path, $actor, in_array($actor, ['owner', 'admin'], true)
+                    || ($path === 'attachments' && $actor === 'supervisor')];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('signatureReaders')]
+    public function testSignatureMetadataUsesAttachmentPermissions(string $path, string $actor, bool $allowed): void
+    {
+        $this->asActor($actor);
+        $this->get("/$path/signatures/1.json");
+        $this->assertResponseCode($allowed ? 200 : 403);
+        if ($allowed) {
+            $this->assertSame(['signatures' => []], json_decode((string)$this->_response->getBody(), true));
+        }
+    }
+
+    public static function proposalCollectionReaders(): array
+    {
+        return [['owner', [1, 3, 4, 5]], ['other', [2]], ['supervisor', [1, 2, 3, 4, 5]], ['admin', [1, 2, 3, 4, 5]]];
+    }
+
+    #[DataProvider('proposalCollectionReaders')]
+    public function testBackendProposalExportEnforcesTheSameRecordVisibility(string $actor, array $ids): void
+    {
+        $this->asActor($actor);
+        $this->get('/proposals/index.json');
+        $this->assertResponseOk();
+        $data = json_decode((string)$this->_response->getBody(), true);
+        $actual = $this->recordIds($data);
+        sort($actual);
+        $this->assertSame($ids, $actual);
+        $this->assertNoPassword($data);
+    }
+
 }
