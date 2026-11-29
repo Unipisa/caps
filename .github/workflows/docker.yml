@@ -32,24 +32,19 @@ jobs:
         id: meta
         uses: crazy-max/ghaction-docker-meta@v4
         with:
-          images: harbor.cs.dm.unipi.it/caps/caps
+          images: ghcr.io/Unipisa/caps
           tags: |
             type=ref,event=tag
             type=ref,event=branch
             type=semver,pattern={{version}}
-      - name: Login to Docker Registry
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@v4
-        if: >-
-          github.event_name == 'push' &&
-          github.repository == 'Unipisa/caps' &&
-          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
         with:
-          username: ${{ secrets.HARBOR_USERNAME }}
-          password: ${{ secrets.HARBOR_PASSWORD }}
-          registry: harbor.cs.dm.unipi.it
-      - name: Build and push
-        id: docker_build
-        uses: docker/build-push-action@v4
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        uses: docker/build-push-action@v5
         if: >-
           github.event_name == 'push' &&
           github.repository == 'Unipisa/caps' &&
