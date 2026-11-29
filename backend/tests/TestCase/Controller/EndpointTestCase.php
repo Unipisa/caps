@@ -92,7 +92,9 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
     {
         $table = $this->getTableLocator()->get($name);
         $entity = $table->newEmptyEntity();
-        $entity->set($fields);
+        foreach ($fields as $field => $value) {
+            $entity->set($field, $value);
+        }
         $table->saveOrFail($entity);
     }
 
