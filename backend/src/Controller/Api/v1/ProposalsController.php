@@ -45,14 +45,14 @@ class ProposalsController extends RestController
     function index() {
         $proposals = $this->Proposals->find()
             ->contain(ProposalsController::$associations);
-        $proposals = $this->applyFilters($proposals);
-
         // Check permissions: users can see their proposals, and admins/supervisors are 
         // always allowed to perform any query they like.
         if (!$this->user->isAdminOrSupervisor() && $this->user['id'] != $this->request->getQuery('user_id')) {
             $this->JSONResponse(ResponseCode::Forbidden);
             return;
         }
+
+        $proposals = $this->applyFilters($proposals);
 
         // clean the resulting data
         foreach($proposals as $proposal) {

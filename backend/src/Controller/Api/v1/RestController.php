@@ -42,6 +42,15 @@ class RestController extends AppController {
     protected function applyFilters($query) {
         $limit = $this->request->getQuery('_limit');
         $offset = $this->request->getQuery('_offset');
+        foreach (['_limit' => $limit, '_offset' => $offset] as $name => $value) {
+            if ($value !== null && (!is_scalar($value) || filter_var($value, FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 0],
+            ]) === false)) {
+                throw new BadRequestException($name . ' must be a non-negative integer');
+            }
+        }
+        $limit = $limit === null ? null : (int)$limit;
+        $offset = $offset === null ? null : (int)$offset;
         $sort = $this->request->getQuery('_sort');
         $direction = $this->request->getQuery('_direction');
 
@@ -69,7 +78,7 @@ class RestController extends AppController {
                     throw new BadRequestException('Invalid direction for sorting: ' . $direction);
                 }
     
-                $query = $query->order([ $dbfield => $d ]);
+                $query = $query->orderBy([ $dbfield => $d ]);
                 $this->paginationData['sort'] = $sort;
                 $this->paginationData['direction'] = $d;
             }
@@ -111,7 +120,11 @@ class RestController extends AppController {
             $this->paginationData['limit'] = intval($limit);
         }
 
-        if ($offset != null) {
+        if ($offset !== null) {
+            // SQLite and MySQL both require LIMIT when OFFSET is used.
+            if ($limit === null && $offset > 0) {
+                $query = $query->limit(PHP_INT_MAX);
+            }
             $query = $query->offset($offset);
             $this->paginationData['offset'] = intval($offset);
         }        
