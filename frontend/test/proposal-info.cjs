@@ -54,6 +54,45 @@ describe('ProposalInfo mutation controls', function () {
         assert.equal(form.props.onSubmit, undefined);
     });
 
+    it('forwards the profile CSRF token through the proposal list to the duplicate form', function () {
+        const profileFilename = path.join(__dirname, 'profile.bundle.cjs');
+        const profileBundle = buildSync({
+            entryPoints: [path.join(__dirname, '../src/components/UserProfile.jsx')],
+            bundle: true, platform: 'node', format: 'cjs', packages: 'external', write: false,
+            plugins: [{
+                name: 'omit-bootstrap-dom-initialization',
+                setup(build) {
+                    build.onResolve({ filter: /^bootstrap$/ }, () => ({ path: 'bootstrap', namespace: 'empty' }));
+                    build.onLoad({ filter: /.*/, namespace: 'empty' }, () => ({ contents: '', loader: 'js' }));
+                },
+            }],
+        });
+        const profileModule = new Module(profileFilename, module);
+        profileModule.filename = profileFilename;
+        profileModule.paths = module.paths;
+        profileModule._compile(profileBundle.outputFiles[0].text, profileFilename);
+        const profile = new profileModule.exports.default({ root: '/caps/', csrfToken: 'profile-csrf-token' });
+        profile.state = {
+            ...profile.state,
+            settings: { 'user-instructions': '' },
+            user: { id: 1, name: 'Student', number: '123' },
+            logged_user: { id: 1, admin: false, supervisor: false },
+            proposals: [{
+                id: 42, state: 'approved', modified: '2026-11-29T12:00:00Z',
+                curriculum: { name: 'Mathematics', degree: { name: 'Degree', academic_year: 2026 } },
+            }],
+            forms: [], form_templates_enabled: false, degree_sessions_enabled: false,
+        };
+        const dom = new JSDOM(ReactDOMServer.renderToStaticMarkup(profile.renderPage()));
+        try {
+            const form = dom.window.document.querySelector('form[action="/caps/proposals/duplicate/42"]');
+            assert.ok(form);
+            assert.equal(form.querySelector('input[name="_csrfToken"]').value, 'profile-csrf-token');
+        } finally {
+            dom.window.close();
+        }
+    });
+
     it('retains the GET edit link for drafts', function () {
         const dom = new JSDOM(ReactDOMServer.renderToStaticMarkup(component('draft').renderButtons()));
         try {
