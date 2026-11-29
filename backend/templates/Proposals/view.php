@@ -43,12 +43,12 @@ if ($message != "") {
     <?= $this->Form->postButton(
         '<i class="fas fa-check"></i> <span class="d-none d-md-inline">Accetta</span>',
         ['action' => 'adminApprove', $proposal['id']],
-        ['class' => 'btn btn-sm btn-success mr-2', 'form' => ['class' => 'd-inline']]
+        ['class' => 'btn btn-sm btn-success mr-2', 'escapeTitle' => false, 'form' => ['class' => 'd-inline']]
     ) ?>
     <?= $this->Form->postButton(
         '<i class="fas fa-times"></i> <span class="d-none d-md-inline">Rifiuta</span>',
         ['action' => 'adminReject', $proposal['id']],
-        ['class' => 'btn btn-sm btn-danger mr-2', 'form' => ['class' => 'd-inline']]
+        ['class' => 'btn btn-sm btn-danger mr-2', 'escapeTitle' => false, 'form' => ['class' => 'd-inline']]
     ) ?>
 <?php endif; ?>
 
