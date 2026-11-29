@@ -42,4 +42,57 @@ class UserPasswordPermissionsTest extends EndpointTestCase
         $this->assertResponseOk();
         $this->assertEquals($before, $this->snapshot(['Users', 'Logs']));
     }
+    public function testLocalLoginUsesPasswordAndDoesNotAcceptSubmittedRoles(): void
+    {
+        $users = $this->getTableLocator()->get('Users');
+        $user = $users->get(1);
+        $user->password = 'Login password for tests!';
+        $users->saveOrFail($user);
+        $this->enableCsrfToken();
+        $this->post('/users/login', ['username' => 'mario.rossi', 'password' => 'Login password for tests!', 'admin' => true]);
+        $this->assertRedirect('/');
+        $this->assertSession(1, 'Auth.id');
+        $this->assertFalse($users->get(1)->admin);
+    }
+
+    public function testInvalidPasswordCannotCreateAnAuthenticatedSession(): void
+    {
+        $users = $this->getTableLocator()->get('Users');
+        $user = $users->get(1);
+        $user->password = 'Actual login password';
+        $users->saveOrFail($user);
+        $before = $this->snapshot(['Users', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post('/users/login', ['username' => 'mario.rossi', 'password' => 'wrong']);
+        $this->assertResponseOk();
+        $this->assertSession(null, 'Auth');
+        $this->assertEquals($before, $this->snapshot(['Users', 'Logs']));
+    }
+
+    public function testLogoutRemovesTheAuthenticatedIdentity(): void
+    {
+        $this->asActor('owner');
+        $this->get('/users/logout');
+        $this->assertRedirect();
+        $this->assertSession(null, 'Auth');
+    }
+
+    public static function invalidOAuthStates(): array
+    {
+        return [[null, 'unsolicited'], ['expected', null], ['expected', 'wrong']];
+    }
+
+    #[DataProvider('invalidOAuthStates')]
+    public function testOAuthCallbackRejectsMissingOrWrongStateBeforeRemoteCalls(?string $expected, ?string $provided): void
+    {
+        if ($expected !== null) {
+            $this->session(['oauth-state' => $expected]);
+        }
+        $before = $this->snapshot(['Users', 'Logs']);
+        $this->get('/users/oauth2-callback?' . http_build_query(['state' => $provided, 'code' => 'untrusted-code']));
+        $this->assertRedirect('/users/login');
+        $this->assertSession(null, 'Auth');
+        $this->assertEquals($before, $this->snapshot(['Users', 'Logs']));
+    }
+
 }

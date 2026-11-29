@@ -249,4 +249,39 @@ class WriteEndpointsTest extends EndpointTestCase
         }
     }
 
+    public static function missingWriteTargets(): array
+    {
+        return [['delete', 'forms/99999'], ['patch', 'forms/99999'], ['delete', 'proposals/99999'],
+            ['patch', 'proposals/99999'], ['delete', 'documents/99999'], ['delete', 'form_attachments/99999'],
+            ['patch', 'thesis_defenses/99999']];
+    }
+
+    #[DataProvider('missingWriteTargets')]
+    public function testMissingTargetsReturnNotFoundWithoutSideEffects(string $method, string $path): void
+    {
+        $this->asActor('admin');
+        $before = $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']);
+        $this->api($method, $path, ['state' => 'approved']);
+        $this->assertResponseCode(404);
+        $this->assertEquals($before, $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']));
+        $this->assertMailCount(0);
+    }
+
+    public static function anonymousWrites(): array
+    {
+        return [['patch', 'forms/1'], ['delete', 'forms/1'], ['post', 'documents/0'],
+            ['post', 'form_attachments/0'], ['post', 'thesis_defenses']];
+    }
+
+    #[DataProvider('anonymousWrites')]
+    public function testAnonymousWritesRequireLoginEvenWithValidCsrf(string $method, string $path): void
+    {
+        $before = $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']);
+        $this->api($method, $path, ['state' => 'approved', 'admin' => true, 'user_id' => 1,
+            'form_id' => 1, 'filename' => 'anonymous.txt', 'mimetype' => 'text/plain', 'data' => base64_encode('forged')]);
+        $this->assertRedirectContains('/?redirect=');
+        $this->assertEquals($before, $this->snapshot(['Forms', 'Proposals', 'Documents', 'FormAttachments', 'ThesisDefenses', 'Logs']));
+        $this->assertMailCount(0);
+    }
+
 }

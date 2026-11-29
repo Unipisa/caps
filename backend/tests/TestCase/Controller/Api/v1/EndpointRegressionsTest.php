@@ -87,4 +87,19 @@ class EndpointRegressionsTest extends EndpointTestCase
         $this->assertMailSentTo('reviewer@example.test');
     }
 
+    public static function forbiddenLists(): array
+    {
+        return [['forms?user_id=3'], ['proposals?user_id=3'], ['logs']];
+    }
+
+    #[DataProvider('forbiddenLists')]
+    public function testForbiddenListsDoNotDisclosePaginationCounts(string $path): void
+    {
+        $this->asActor('owner');
+        $this->api('get', $path);
+        $response = $this->apiResponse(403);
+        $this->assertEmpty($response['data']);
+        $this->assertNull($response['pagination']['total']);
+    }
+
 }
