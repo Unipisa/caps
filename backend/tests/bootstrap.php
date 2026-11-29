@@ -62,3 +62,6 @@ session_id('cli');
 Cache::clear('_cake_model_');
 (new Migrator())->run();
 Cache::clear('_cake_model_');
+// Migration data updates may instantiate tables on the default connection. Fixtures
+// must start with an empty locator when a controller suite runs independently.
+\Cake\ORM\TableRegistry::getTableLocator()->clear();

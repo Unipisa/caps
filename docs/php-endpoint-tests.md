@@ -18,7 +18,7 @@ For successful reads assert exact IDs/counts and important values, nested fields
 * Form deletion differs today: MVC requires draft even for admins; API permits admins to delete all states and owners to delete non-submitted states. Keep this difference visible until a unified policy is agreed.
 * Administrative tokens act as configured service credentials. Their database user attribution must be verified, rather than inferring privileges from the stored admin flag.
 * Framework errors and controller JSON errors do not yet share one envelope. Do not rewrite API behavior merely to simplify assertions.
-* FormAuths has no user_id column although its API refers to one: actor/ownership semantics need implementation work before non-admin reads can be covered as successful behavior.
+* Form sharing metadata is scoped through the parent form owner, with administrative access. List responses never include invitation secrets.
 
 ## API inventory
 
