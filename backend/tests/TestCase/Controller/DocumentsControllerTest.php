@@ -1,75 +1,71 @@
 <?php
+declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
-use App\Controller\DocumentsController;
-use Cake\TestSuite\IntegrationTestTrait;
-use Cake\TestSuite\TestCase;
+use Laminas\Diactoros\UploadedFile;
+use PHPUnit\Framework\Attributes\DataProvider;
 
-/**
- * App\Controller\DocumentsController Test Case
- *
- */
-class DocumentsControllerTest extends TestCase
+class DocumentsControllerTest extends EndpointTestCase
 {
-    use IntegrationTestTrait;
-
-    /**
-     * Fixtures
-     *
-     * @var array
-     */
-    public array $fixtures = [
-        'app.Documents',
-        'app.Users'
-    ];
-
-    /**
-     * Test index method
-     *
-     * @return void
-     */
-    public function testIndex()
+    public static function actors(): array
     {
-        $this->markTestIncomplete('Not implemented yet.');
+        return [['owner', false, false], ['other', false, false], ['supervisor', true, false], ['admin', true, true]];
     }
 
-    /**
-     * Test view method
-     *
-     * @return void
-     */
-    public function testView()
+    #[DataProvider('actors')]
+    public function testDocumentDownloadIsStaffOnly(string $actor, bool $read, bool $write): void
     {
-        $this->markTestIncomplete('Not implemented yet.');
+        $this->asActor($actor);
+        $this->get('/documents/view/1');
+        $this->assertResponseCode($read ? 200 : 403);
+        if ($read) {
+            $this->assertSame('owner document', (string)$this->_response->getBody());
+            $this->assertSame('attachment; filename="owner.txt"', $this->_response->getHeaderLine('Content-Disposition'));
+        }
+        $this->get('/documents/signatures/1.json');
+        $this->assertResponseCode($read ? 200 : 403);
+        if ($read) {
+            $this->assertSame(['signatures' => []], json_decode((string)$this->_response->getBody(), true));
+        }
     }
 
-    /**
-     * Test add method
-     *
-     * @return void
-     */
-    public function testAdd()
+    #[DataProvider('actors')]
+    public function testDocumentUploadIsAdminOnlyAndUsesAuthenticatedAuthor(string $actor, bool $read, bool $write): void
     {
-        $this->markTestIncomplete('Not implemented yet.');
+        $this->asActor($actor);
+        $before = $this->snapshot(['Documents', 'Logs']);
+        $stream = fopen('php://memory', 'r+');
+        fwrite($stream, 'backend upload');
+        rewind($stream);
+        $this->configRequest(['files' => ['data' => new UploadedFile($stream, 14, UPLOAD_ERR_OK, 'backend.txt', 'text/plain')]]);
+        $this->enableCsrfToken();
+        $this->post('/documents/add', ['user_id' => 3, 'owner_id' => 3, 'comment' => 'Backend upload']);
+        if (!$write) {
+            $this->assertResponseCode(403);
+            $this->assertEquals($before, $this->snapshot(['Documents', 'Logs']));
+        } else {
+            $this->assertRedirect('/users/view/3');
+            $stored = $this->getTableLocator()->get('Documents')->find('withData')->where(['filename' => 'backend.txt'])->firstOrFail();
+            $this->assertSame(2, $stored->owner_id);
+            $this->assertSame(3, $stored->user_id);
+            $this->assertSame('backend upload', stream_get_contents($stored->data));
+        }
     }
 
-    /**
-     * Test edit method
-     *
-     * @return void
-     */
-    public function testEdit()
+    #[DataProvider('actors')]
+    public function testDocumentDeleteCannotBeUsedByOtherRoles(string $actor, bool $read, bool $write): void
     {
-        $this->markTestIncomplete('Not implemented yet.');
-    }
-
-    /**
-     * Test delete method
-     *
-     * @return void
-     */
-    public function testDelete()
-    {
-        $this->markTestIncomplete('Not implemented yet.');
+        $this->asActor($actor);
+        $this->enableCsrfToken();
+        $before = $this->snapshot(['Documents', 'Users', 'Logs']);
+        $this->post('/documents/delete/1');
+        $this->assertRedirect('/users/view/1');
+        if ($write) {
+            $this->assertFalse($this->getTableLocator()->get('Documents')->exists(['id' => 1]));
+            $this->assertTrue($this->getTableLocator()->get('Documents')->exists(['id' => 2]));
+        } else {
+            $this->assertEquals($before, $this->snapshot(['Documents', 'Users', 'Logs']));
+        }
+        $this->assertMailCount(0);
     }
 }
