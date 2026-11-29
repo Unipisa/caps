@@ -49,10 +49,10 @@ class AttachmentsController extends AppController
         $attachment = $this->Attachments->get(
             $id,
             finder: 'withData',
-            contain: ['Users', 'Proposals', 'Proposals.Users' ],
+            contain: ['Users', 'Proposals', 'Proposals.Users', 'Proposals.ProposalAuths'],
         );
 
-        if (! $this->user || ! $this->user->canViewAttachment($attachment)) {
+        if (! $this->user || ! $this->user->canViewAttachment($attachment, $this->getSecrets())) {
             throw new ForbiddenException('Impossibile visualizzare il file selezionato');
         }
 
@@ -235,10 +235,10 @@ class AttachmentsController extends AppController
         $attachment = $this->Attachments->get(
             $id,
             finder: 'withData',
-            contain: [ 'Users', 'Proposals', 'Proposals.Users' ],
+            contain: ['Users', 'Proposals', 'Proposals.Users', 'Proposals.ProposalAuths'],
         );
 
-        if (! $this->user || ! $this->user->canViewAttachment($attachment)) {
+        if (! $this->user || ! $this->user->canViewAttachment($attachment, $this->getSecrets())) {
             throw new ForbiddenException('Impossibile visualizzare il file selezionato');
         }
 

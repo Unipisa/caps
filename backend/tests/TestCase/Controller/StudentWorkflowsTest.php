@@ -184,4 +184,78 @@ class StudentWorkflowsTest extends EndpointTestCase
         $this->assertResponseCode(403);
         $this->assertEquals($before, $this->snapshot(['Proposals', 'Logs']));
     }
+    public function testNewFormSubmissionUsesAuthenticatedOwnerAndServerState(): void
+    {
+        $this->asActor('owner');
+        $this->enableCsrfToken();
+        $this->post('/forms/edit', ['form_template_id' => 1, 'user_id' => 3, 'state' => 'approved',
+            'data' => '{"answer":"new submission"}', 'action' => 'submit']);
+        $this->assertRedirectContains('/users/view');
+        $row = $this->getTableLocator()->get('Forms')->find()->where(['id >' => 5])->firstOrFail();
+        $this->assertSame(1, $row->user_id);
+        $this->assertSame('submitted', $row->state);
+        $this->assertSame('{"answer":"new submission"}', $row->data);
+        $this->assertSame('<p>{{answer}}</p>', $row->template_text);
+        $this->assertSame('2026-06-01 12:00:00', $row->date_submitted->format('Y-m-d H:i:s'));
+        $this->assertMailCount(1);
+        $this->assertMailSentTo('mario.rossi@rossi.com');
+    }
+
+    public function testConfiguredFormNotificationRecipientHasReadButNotEditAccess(): void
+    {
+        $this->getTableLocator()->get('FormTemplates')->updateAll(
+            ['notify_emails' => 'giovanni.blu@email.com'], ['id' => 1]
+        );
+        $this->asActor('other');
+        $this->get('/forms/view/1.json');
+        $this->assertResponseOk();
+        $this->assertSame(1, $this->viewVariable('form')['id']);
+        $before = $this->snapshot(['Forms', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post('/forms/edit/1', ['form_template_id' => 1, 'data' => '{"answer":"forged"}', 'action' => 'save']);
+        $this->assertResponseCode(403);
+        $this->assertEquals($before, $this->snapshot(['Forms', 'Logs']));
+    }
+
+    public static function signatureReaders(): array
+    {
+        $cases = [];
+        foreach (['attachments', 'form-attachments'] as $path) {
+            foreach (['owner', 'other', 'supervisor', 'admin'] as $actor) {
+                $cases[] = [$path, $actor, in_array($actor, ['owner', 'admin'], true)
+                    || ($path === 'attachments' && $actor === 'supervisor')];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('signatureReaders')]
+    public function testSignatureMetadataUsesAttachmentPermissions(string $path, string $actor, bool $allowed): void
+    {
+        $this->asActor($actor);
+        $this->get("/$path/signatures/1.json");
+        $this->assertResponseCode($allowed ? 200 : 403);
+        if ($allowed) {
+            $this->assertSame(['signatures' => []], json_decode((string)$this->_response->getBody(), true));
+        }
+    }
+
+    public static function proposalCollectionReaders(): array
+    {
+        return [['owner', [1, 3, 4, 5]], ['other', [2]], ['supervisor', [1, 2, 3, 4, 5]], ['admin', [1, 2, 3, 4, 5]]];
+    }
+
+    #[DataProvider('proposalCollectionReaders')]
+    public function testBackendProposalExportEnforcesTheSameRecordVisibility(string $actor, array $ids): void
+    {
+        $this->asActor($actor);
+        $this->get('/proposals/index.json');
+        $this->assertResponseOk();
+        $data = json_decode((string)$this->_response->getBody(), true);
+        $actual = $this->recordIds($data);
+        sort($actual);
+        $this->assertSame($ids, $actual);
+        $this->assertNoPassword($data);
+    }
+
 }
