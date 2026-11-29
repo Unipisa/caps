@@ -102,6 +102,10 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
     {
         $table = $this->getTableLocator()->get($name);
         $fields = $table->get($source)->extract($table->getSchema()->columns());
+        // Copy identities without feeding stored password hashes through the password setter.
+        if ($name === 'Users') {
+            unset($fields['password']);
+        }
         $this->seed($name, $overrides + $fields);
     }
 
@@ -162,8 +166,20 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
     {
         $snapshot = [];
         foreach ($tables as $name) {
-            $rows = $this->getTableLocator()->get($name)->find()->orderBy(['id' => 'ASC'])->all()->toArray();
-            $snapshot[$name] = array_map(static fn($row) => $row->toArray(), $rows);
+            $table = $this->getTableLocator()->get($name);
+            $finder = in_array($name, ['Documents', 'Attachments'], true) ? 'withData' : 'all';
+            $rows = $table->find($finder)->orderBy(['id' => 'ASC'])->all();
+            $snapshot[$name] = [];
+            foreach ($rows as $row) {
+                $fields = $row->extract($table->getSchema()->columns());
+                foreach ($fields as &$value) {
+                    if (is_resource($value)) {
+                        $value = stream_get_contents($value);
+                    }
+                }
+                unset($value);
+                $snapshot[$name][] = $fields;
+            }
         }
 
         return $snapshot;
