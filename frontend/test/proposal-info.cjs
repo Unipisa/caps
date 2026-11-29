@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
 const { JSDOM } = require('jsdom');
-const { buildSync } = require('esbuild');
+const { buildSync, build } = require('esbuild');
 const Module = require('node:module');
 const path = require('node:path');
 const ReactDOMServer = require('react-dom/server');
@@ -54,9 +54,9 @@ describe('ProposalInfo mutation controls', function () {
         assert.equal(form.props.onSubmit, undefined);
     });
 
-    it('forwards the profile CSRF token through the proposal list to the duplicate form', function () {
+    it('forwards the profile CSRF token through the proposal list to the duplicate form', async function () {
         const profileFilename = path.join(__dirname, 'profile.bundle.cjs');
-        const profileBundle = buildSync({
+        const profileBundle = await build({
             entryPoints: [path.join(__dirname, '../src/components/UserProfile.jsx')],
             bundle: true, platform: 'node', format: 'cjs', packages: 'external', write: false,
             plugins: [{
