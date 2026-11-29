@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/11.5/phpunit.xsd"
+    defaultTestSuite="app"
     colors="true"
     processIsolation="false"
     stopOnFailure="false"
@@ -16,12 +17,21 @@
         <testsuite name="app">
             <directory>tests/TestCase/</directory>
         </testsuite>
-        <!-- Add plugin test suites here. -->
+        <testsuite name="api">
+            <directory>tests/TestCase/Controller/Api/v1/</directory>
+        </testsuite>
+        <testsuite name="backend">
+            <directory>tests/TestCase/Controller/</directory>
+            <exclude>tests/TestCase/Controller/Api/</exclude>
+        </testsuite>
+        <testsuite name="support">
+            <directory>tests/TestCase/</directory>
+            <exclude>tests/TestCase/Controller/</exclude>
+        </testsuite>
+        <testsuite name="database">
+            <directory>tests/Database/</directory>
+        </testsuite>
     </testsuites>
-
-    <extensions>
-        <bootstrap class="Cake\TestSuite\Fixture\Extension\PHPUnitExtension"/>
-    </extensions>
 
     <!-- Ignore vendor tests in code coverage reports -->
     <source>
@@ -33,4 +43,8 @@
             <file>src/Console/Installer.php</file>
         </exclude>
     </source>
+
+    <extensions>
+        <bootstrap class="Cake\TestSuite\Fixture\Extension\PHPUnitExtension"/>
+    </extensions>
 </phpunit>

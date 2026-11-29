@@ -1,0 +1,98 @@
+name: PHP endpoint tests
+
+on:
+  workflow_call:
+
+jobs:
+  php:
+    name: PHP / ${{ matrix.suite }}
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [api, backend, support]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, dom, pdo_sqlite, sqlite3, pdo_mysql, zip, ldap, gd
+          coverage: pcov
+          tools: composer:v2
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Build default database schema
+        run: bin/cake migrations migrate
+      - name: Run suite and collect reports
+        run: >-
+          vendor/bin/phpunit --testsuite "${{ matrix.suite }}"
+          --log-junit "coverage/${{ matrix.suite }}-junit.xml"
+          --coverage-clover "coverage/${{ matrix.suite }}-clover.xml"
+          --coverage-text
+      - name: Show bounded failure diagnostics
+        if: failure()
+        run: test ! -f logs/error.log || tail -n 100 logs/error.log
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: php-${{ matrix.suite }}-reports
+          path: |
+            backend/coverage/
+            backend/logs/error.log
+          retention-days: 14
+
+  mysql:
+    name: PHP / MySQL API queries
+    runs-on: ubuntu-26.04
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: test-password
+          MYSQL_DATABASE: caps
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -ptest-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DATABASE_URL: mysql://root:test-password@127.0.0.1:3306/caps
+      DATABASE_TEST_URL: mysql://root:test-password@127.0.0.1:3306/caps_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, intl, dom, pdo_sqlite, sqlite3, pdo_mysql, zip, ldap, gd
+          coverage: none
+          tools: composer:v2
+      - name: Create isolated test database
+        run: |
+          php -r '(new PDO("mysql:host=127.0.0.1;port=3306", "root", "test-password"))->exec("CREATE DATABASE caps_test CHARACTER SET utf8mb4");'
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Build default database schema
+        run: bin/cake migrations migrate
+      - name: Test production-engine API queries
+        run: vendor/bin/phpunit --testsuite database --log-junit coverage/mysql-junit.xml
+      - name: Show bounded failure diagnostics
+        if: failure()
+        run: test ! -f logs/error.log || tail -n 100 logs/error.log
+      - name: Upload database test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: php-mysql-reports
+          path: |
+            backend/coverage/
+            backend/logs/error.log
+          retention-days: 14

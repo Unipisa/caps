@@ -3,7 +3,10 @@ name: tests
 on: push
 
 jobs:
+  php-tests:
+    uses: ./.github/workflows/php-tests.yml
   docker:
+    needs: php-tests
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -14,18 +17,6 @@ jobs:
           npm run test
           npm run deploy
           npm run deploy:dev
-      - name: PHP tests
-        run: |
-          cd backend/
-          sudo apt-get update
-          sudo apt-get install php8.5
-          php8.5 -r "copy('https://getcomposer.org/installer', 'composer-setup.php');"
-          php8.5 composer-setup.php
-          php8.5 -r "unlink('composer-setup.php');"
-          sudo apt-get -y install php-mbstring php-intl php-xml php-sqlite3 php-mysql php-zip php-ldap php-gd
-          php8.5 composer.phar -n install
-          bin/cake migrations migrate
-          php8.5 vendor/bin/phpunit --debug
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
       - name: Docker meta

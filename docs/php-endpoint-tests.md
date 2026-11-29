@@ -13,7 +13,8 @@ For successful reads assert exact IDs/counts and important values, nested fields
 ## Contract decisions
 
 * Anonymous protected requests currently redirect to login; a switch to JSON 401 is a separate API behavior change.
-* Supervisors are not administrators. They may read proposals and documents, but may not manage them or read other students' forms or thesis defenses.
+* Supervisors do not inherit administrative writes. They can read proposals and documents; API form and thesis-defense data remains owner/admin only.
+* The backend form view additionally permits configured template notification recipients. This grants no editing rights.
 * A sharing secret grants access to its proposal and permitted attachments; it does not grant approval, editing, deletion, or access to unrelated proposals.
 * Form deletion differs today: MVC requires draft even for admins; API permits admins to delete all states and owners to delete non-submitted states. Keep this difference visible until a unified policy is agreed.
 * Administrative tokens act as configured service credentials. Their database user attribution must be verified, rather than inferring privileges from the stored admin flag.
@@ -80,3 +81,29 @@ These are callable controller actions, not blanket permission specifications. In
 6. CI: independently runnable suites, coverage artifacts, production-engine query checks.
 
 An endpoint is complete only when its success path and applicable denial boundaries are covered. A passing HTTP 200 alone does not count. Record discovered defects as regressions and make any necessary production fix explicit in a separate PR. Do not add skipped tests to imply a broken contract is covered.
+
+## Running and reviewing coverage
+
+* `cd backend && composer test`: the full default SQLite suite, once.
+* `composer test:api`: API controller contracts and security regressions.
+* `composer test:backend`: MVC controller workflows and authorization.
+* `vendor/bin/phpunit --testsuite support`: model, helper, authentication, command, application and migration tests.
+* `composer test:database`: requires an isolated MySQL `DATABASE_TEST_URL`; never point it at application data.
+
+CI runs api/backend/support independently and publishes JUnit and Clover reports for each. The production-engine job exercises JSON date filtering, legacy JSON encoding, and ownership on MySQL. Docker publication and deployment remain dependent on every PHP job passing. Start with measured coverage rather than an arbitrary percentage threshold; the endpoint checklist remains the completion criterion.
+
+## Coverage delivery
+
+The inventory above records the starting coverage. Added contracts are split for review:
+
+1. [#218: fixtures, helpers, status and endpoint inventory](https://github.com/Unipisa/caps/pull/218).
+2. [#224: application and migration regressions exposed by the tests](https://github.com/Unipisa/caps/pull/224).
+3. [#219: API read contracts, pagination, privacy, schedules and dashboard values](https://github.com/Unipisa/caps/pull/219).
+4. [#220: API writes, state/role boundaries, files, emails and unchanged-state assertions](https://github.com/Unipisa/caps/pull/220).
+5. [#221: backend student workflows, password/session permissions and file access](https://github.com/Unipisa/caps/pull/221).
+6. [#222: administration, bulk actions and replacing controller placeholders](https://github.com/Unipisa/caps/pull/222).
+7. [#223: independent suites, reports and MySQL query checks](https://github.com/Unipisa/caps/pull/223).
+
+All requests use the real routing and authentication middleware. Authorization tests supply valid CSRF credentials so that CSRF rejection cannot hide a missing permission check. Cases cover exact records and important fields, pagination counts, sensitive-field exclusion, scoped sharing, persisted changes, email capture, and rejection without business-record changes.
+
+The suite does not contact the live UniPI identity provider or PDF signature verifier. It tests OAuth state rejection, local login/logout and role enforcement; signature permission tests use non-PDF fixtures. Successful provider exchange and PDF signature parsing need separate controlled provider fixtures. Existing model-test placeholders are outside this controller-focused expansion.
