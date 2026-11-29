@@ -71,7 +71,9 @@ class SpreadsheetSecurityTest extends TestCase
         try {
             foreach ($values as $value) {
                 $row = fgetcsv($stream, null, ',', '"', '');
-                $this->assertSame("'" . $value, $row[0]);
+                // PhpSpreadsheet normalizes carriage returns to line feeds in text cells.
+                $expected = "'" . str_replace(["\r\n", "\r"], "\n", $value);
+                $this->assertSame($expected, $row[0], 'CSV value: ' . json_encode($value));
             }
             $this->assertSame(['001234'], fgetcsv($stream, null, ',', '"', ''));
             $this->assertSame(['Ordinary text'], fgetcsv($stream, null, ',', '"', ''));
