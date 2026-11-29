@@ -213,6 +213,21 @@ class StateChangingActionsTest extends MyIntegrationTestCase
         $form = $forms->item(0);
         $this->assertSame('post', strtolower($form->getAttribute('method')));
         $this->assertCount(1, $xpath->query('.//button[@type="submit"]', $form));
+        if ($page === '/proposals/view/1') {
+            $approved = $action === '/proposals/admin-approve/1';
+            $icon = $approved ? 'fa-check' : 'fa-times';
+            $caption = $approved ? 'Accetta' : 'Rifiuta';
+            $this->assertCount(1, $xpath->query(
+                './/button[@type="submit"]/i[@class="fas ' . $icon . '"]',
+                $form
+            ));
+            $captions = $xpath->query(
+                './/button[@type="submit"]/span[@class="d-none d-md-inline"]',
+                $form
+            );
+            $this->assertCount(1, $captions);
+            $this->assertSame($caption, $captions->item(0)->textContent);
+        }
         $this->assertCount(0, $xpath->query('//a[@href="' . $action . '"]'));
         $tokens = $xpath->query('.//input[@name="_csrfToken"]', $form);
         $this->assertCount(1, $tokens);
