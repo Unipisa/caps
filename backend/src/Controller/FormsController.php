@@ -60,6 +60,10 @@ class FormsController extends AppController
 
     public function index()
     {
+        if (!$this->user->isAdmin()) {
+            throw new ForbiddenException();
+        }
+
         $forms = $this->Forms->find()->contain([ 'FormTemplates', 'Users' ]);
 
         $filterForm = new FormsFilterForm($forms);

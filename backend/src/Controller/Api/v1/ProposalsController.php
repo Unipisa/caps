@@ -113,49 +113,63 @@ class ProposalsController extends RestController
     }
 
     public function patch($id) {
-        $proposal = $this->Proposals->get($id, [ 'contain' => ProposalsController::$associations ]); // TODO: catch exception
-        $payload = json_decode($this->request->getBody());
+        $proposal = $this->Proposals->get($id, ['contain' => self::$associations]);
 
-        if (!$proposal || !($this->user['admin'] || $this->user['id'] == $proposal['user_id'])) {
-            // don't leak information:
-            // if the form does not exist give the same error as if you cannot access it
-            $this->JSONResponse(ResponseCode::Error, null, 'The current user can not edit this proposal or proposal does not exist.');
+        if (!$this->user['admin'] && $this->user['id'] != $proposal['user_id']) {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot edit this proposal.');
+            return;
         }
 
-        $state_changed = false;
+        $payload = json_decode((string)$this->request->getBody());
+        if (!$payload instanceof \stdClass) {
+            $this->JSONResponse(ResponseCode::BadRequest, null, 'Expected a JSON object.');
+            return;
+        }
 
-        foreach($payload as $field => $value) {
-            if ($field == "state") {
-                // Solo il proprietario e l'amministratore possono modifica
-                if ($this->user['admin'] || $proposal['state'] == "draft") {
-                    $proposal[$field] = $value;
-                    $state_changed = true;
-                    $this->logProposalAction($proposal, $value, []);
-                } else {
-                    $this->JSONResponse(ResponseCode::Error, null, 'Cannot change a submitted proposal');
-                    return;
-                }
-            } else if ($field == "data") {
-                if ($proposal['state'] == "draft") {
-                    $proposal[$field] = $value;
-                    $this->logProposalAction($proposal, "update", [$field => $value]);
-                } else {
-                    $this->JSONResponse(ResponseCode::Error, null, 'Cannot modify the data of a submitted proposal');
-                    return;
-                }
+        $hasState = property_exists($payload, 'state');
+        $hasData = property_exists($payload, 'data');
+        if ($hasState && !in_array($payload->state, ['draft', 'submitted', 'approved', 'rejected'], true)) {
+            $this->JSONResponse(ResponseCode::BadRequest, null, 'Invalid proposal state.');
+            return;
+        }
+
+        // Authorize the entire patch against the saved state before applying any fields.
+        if ($hasState && !$this->user['admin'] && (
+            $proposal['state'] !== 'draft' || !in_array($payload->state, ['draft', 'submitted'], true)
+        )) {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot make this state transition.');
+            return;
+        }
+        if ($hasData && $proposal['state'] !== 'draft') {
+            $this->JSONResponse(ResponseCode::Forbidden, null, 'Cannot modify the data of a non-draft proposal.');
+            return;
+        }
+
+        if ($hasData) {
+            $proposal['data'] = $payload->data;
+        }
+        if ($hasState) {
+            $proposal['state'] = $payload->state;
+            if ($proposal['state'] === 'approved') {
+                $proposal['approved_date'] = \Cake\I18n\DateTime::now();
+            } elseif ($proposal['state'] === 'rejected') {
+                $proposal['approved_date'] = null;
             }
         }
 
-        $this->Proposals->save($proposal);
+        if (!$this->Proposals->save($proposal)) {
+            $this->JSONResponse(ResponseCode::Error, null, 'Error while saving the proposal.');
+            return;
+        }
 
-        if ($state_changed) {
-            if ($proposal['state'] == 'approved') {
-                $proposal['approved_date'] = \Cake\I18n\DateTime::now();
-                $this->Proposals->save($proposal);
+        if ($hasData) {
+            $this->logProposalAction($proposal, 'update', ['data' => $payload->data]);
+        }
+        if ($hasState) {
+            $this->logProposalAction($proposal, $payload->state, []);
+            if ($proposal['state'] === 'approved') {
                 $this->notifyApproval($proposal);
-            } elseif ($proposal['state'] == 'rejected') {
-                $proposal['approved_date'] = null;
-                $this->Proposals->save($proposal);
+            } elseif ($proposal['state'] === 'rejected') {
                 $this->notifyRejection($proposal);
             }
         }

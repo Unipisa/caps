@@ -5,6 +5,7 @@ namespace App\Test\TestCase\Controller;
 
 use Cake\ORM\TableRegistry;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class FormsControllerTest extends MyIntegrationTestCase
 {
@@ -15,6 +16,31 @@ class FormsControllerTest extends MyIntegrationTestCase
         'app.FormTemplates',
         'app.Settings',
     ];
+
+    public static function restrictedIndexUrls(): array
+    {
+        $cases = [];
+        foreach (['/forms', '/forms/index.json', '/forms/index.csv', '/forms/index.xlsx', '/forms/index.ods'] as $url) {
+            foreach ([false, true] as $supervisor) {
+                $cases[] = [$url, $supervisor];
+            }
+        }
+        return $cases;
+    }
+
+    #[DataProvider('restrictedIndexUrls')]
+    public function testStudentsAndSupervisorsCannotAccessBulkForms(string $url, bool $supervisor): void
+    {
+        $users = $this->getTableLocator()->get('Users');
+        $student = $users->get(3);
+        $student->supervisor = $supervisor;
+        $users->saveOrFail($student);
+        $this->studentSession(3);
+
+        $this->get($url . '?selection[]=1&user_id=3');
+
+        $this->assertResponseCode(403);
+    }
 
     public function testJsonExportUsesConfiguredFields(): void
     {
@@ -127,3 +153,4 @@ class FormsControllerTest extends MyIntegrationTestCase
         $this->assertEquals(3, $rowsById['2'][$cColumn]);
     }
 }
+
