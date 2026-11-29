@@ -80,6 +80,9 @@ class WriteEndpointsTest extends EndpointTestCase
         } else {
             $data = $response['data'];
             $this->assertSame('uploaded.txt', $data['filename']);
+            if ($resource === 'form_attachments') {
+                $this->assertArrayNotHasKey('data', $data);
+            }
             $id = $data['id'];
             $stored = $this->getTableLocator()->get($table)->get($id, finder: $table === 'Documents' ? 'withData' : 'all');
             $this->assertSame('uploaded bytes', stream_get_contents($stored->data));
