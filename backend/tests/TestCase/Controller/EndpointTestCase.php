@@ -43,7 +43,9 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
         foreach (['modified', 'date_submitted', 'date_managed'] as $field) {
             $forms->getSchema()->setColumnType($field, 'datetime');
         }
-        $this->copyRecord('Users', 3, ['id' => 4, 'username' => 'supervisor.test', 'supervisor' => true]);
+        $this->copyRecord('Users', 3, ['id' => 4, 'username' => 'supervisor.test', 'supervisor' => true,
+            'name' => 'Supervisor Test', 'givenname' => 'SUPERVISOR', 'surname' => 'TEST',
+            'email' => 'supervisor@example.test', 'number' => '400004']);
         $this->getTableLocator()->get('Users')->updateAll(['password' => 'sentinel-password-hash'], []);
         $this->getTableLocator()->get('Degrees')->updateAll(['name' => 'Mathematics'], ['id' => 1]);
         $this->copyRecord('Degrees', 1, ['id' => 2, 'name' => 'Physics', 'enabled' => false]);
