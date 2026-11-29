@@ -22,6 +22,12 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     {
         parent::setUp();
 
+        // Real uploads have creation dates, which the proposal view uses to sort events.
+        $this->getTableLocator()->get('Attachments')->updateAll(
+            ['created' => new \Cake\I18n\DateTime('2020-05-22 12:00:00')],
+            ['id' => 1],
+        );
+
         // Unused catalogue records can be deleted without hitting usage checks.
         foreach ([
             'Degrees' => ['id' => 2, 'name' => 'Unused degree', 'years' => 3, 'academic_year' => 2026],
@@ -151,7 +157,7 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     public function testInvalidCsrfTokenCannotApproveProposal(): void
     {
         $this->adminSession();
-        $this->session(['csrfToken' => 'expected-token']);
+        $this->session(['csrfToken' => base64_encode(str_repeat('e', 32))]);
         $before = $this->getTableLocator()->get('Proposals')->get(1)->toArray();
 
         $this->post('/proposals/admin-approve/1', ['_csrfToken' => 'wrong-token']);
@@ -188,7 +194,7 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     public function testToolbarButtonsSubmitTheRenderedCsrfProtectedForm(string $page, string $action): void
     {
         $this->adminSession();
-        $this->session(['csrfToken' => 'toolbar-test-token']);
+        $this->session(['csrfToken' => base64_encode(str_repeat('t', 32))]);
         if ($page === '/proposals/view/1') {
             $table = $this->getTableLocator()->get('Proposals');
             $proposal = $table->get(1);
@@ -198,7 +204,7 @@ class StateChangingActionsTest extends MyIntegrationTestCase
 
         $this->get($page);
 
-        $this->assertResponseOk();
+        $this->assertResponseOk(strip_tags((string)$this->_response->getBody()));
         $dom = new \DOMDocument();
         @$dom->loadHTML((string)$this->_response->getBody());
         $xpath = new \DOMXPath($dom);
