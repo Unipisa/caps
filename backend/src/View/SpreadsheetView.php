@@ -25,6 +25,7 @@ namespace App\View;
 use Cake\I18n\DateTime;
 use Cake\View\View;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
@@ -39,9 +40,10 @@ abstract class SpreadsheetView extends View
      * Convert the configured view variables into a spreadsheet.
      *
      * @param bool $excelDates Whether date values should use Excel date formatting.
+     * @param bool $csvSafeText Prefix potentially executable CSV text with an apostrophe.
      * @return \PhpOffice\PhpSpreadsheet\Spreadsheet
      */
-    protected function renderSpreadsheet(bool $excelDates = true): Spreadsheet
+    protected function renderSpreadsheet(bool $excelDates = true, bool $csvSafeText = false): Spreadsheet
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -67,6 +69,13 @@ abstract class SpreadsheetView extends View
                         $sheet->getStyle($coordinate)
                             ->getNumberFormat()
                             ->setFormatCode(NumberFormat::FORMAT_DATE_DATETIME);
+                    } elseif (is_string($celldata)) {
+                        // User-supplied text must never be inferred to be a formula.
+                        // CSV has no cell types, so spreadsheet clients also need a literal prefix.
+                        if ($csvSafeText && preg_match('/^[\x00-\x20]*[=+\-@]|^[\t\r\n]/', $celldata)) {
+                            $celldata = "'" . $celldata;
+                        }
+                        $sheet->setCellValueExplicit($coordinate, $celldata, DataType::TYPE_STRING);
                     } else {
                         $sheet->setCellValue($coordinate, $celldata);
                     }
@@ -77,3 +86,4 @@ abstract class SpreadsheetView extends View
         return $spreadsheet;
     }
 }
+
