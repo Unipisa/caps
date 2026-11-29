@@ -80,3 +80,13 @@ These are callable controller actions, not blanket permission specifications. In
 6. CI: independently runnable suites, coverage artifacts, production-engine query checks.
 
 An endpoint is complete only when its success path and applicable denial boundaries are covered. A passing HTTP 200 alone does not count. Record discovered defects as regressions and make any necessary production fix explicit in a separate PR. Do not add skipped tests to imply a broken contract is covered.
+
+## Running and reviewing coverage
+
+* `cd backend && composer test`: the full default SQLite suite, once.
+* `composer test:api`: API controller contracts and security regressions.
+* `composer test:backend`: MVC controller workflows and authorization.
+* `vendor/bin/phpunit --testsuite support`: model, helper, authentication, command, application and migration tests.
+* `composer test:database`: requires an isolated MySQL `DATABASE_TEST_URL`; never point it at application data.
+
+CI runs api/backend/support independently and publishes JUnit and Clover reports for each. The production-engine job exercises JSON date filtering, legacy JSON encoding, and ownership on MySQL. Docker publication and deployment remain dependent on every PHP job passing. Start with measured coverage rather than an arbitrary percentage threshold; the endpoint checklist remains the completion criterion.
