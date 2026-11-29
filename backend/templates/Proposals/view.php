@@ -40,16 +40,16 @@ if ($message != "") {
 
 <?php if ($user['admin'] && $proposal['state'] == 'submitted'): ?>
     <!-- Toolbar per l'amministratore -->
-    <a href="<?= $this->Url->build([ 'action' => 'admin_approve', $proposal['id'] ]) ?>">
-        <button type="button" class="btn btn-sm btn-success mr-2">
-            <i class="fas fa-check"></i> <span class="d-none d-md-inline">Accetta</span>
-        </button>
-    </a>
-    <a href="<?= $this->Url->build([ 'action' => 'admin_reject', $proposal['id'] ]) ?>">
-        <button type="button" class="btn btn-sm btn-danger mr-2">
-            <i class="fas fa-times"></i> <span class="d-none d-md-inline">Rifiuta</span>
-        </button>
-    </a>
+    <?= $this->Form->postButton(
+        '<i class="fas fa-check"></i> <span class="d-none d-md-inline">Accetta</span>',
+        ['action' => 'adminApprove', $proposal['id']],
+        ['class' => 'btn btn-sm btn-success mr-2', 'form' => ['class' => 'd-inline']]
+    ) ?>
+    <?= $this->Form->postButton(
+        '<i class="fas fa-times"></i> <span class="d-none d-md-inline">Rifiuta</span>',
+        ['action' => 'adminReject', $proposal['id']],
+        ['class' => 'btn btn-sm btn-danger mr-2', 'form' => ['class' => 'd-inline']]
+    ) ?>
 <?php endif; ?>
 
 <?php if ($proposal['curriculum']['degree']->isSharingEnabled($user)): ?>

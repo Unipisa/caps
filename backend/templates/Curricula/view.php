@@ -38,10 +38,11 @@
                         '?' => ['degree_id' => $curriculum['degree_id'], 'curriculum_id' => $curriculum['id']]]) ?>">
                         <button type="button" class="btn btn-sm mr-2 btn-primary">Inserisci piano</button>
                     </a>
-                    <a href="<?= $this->Url->build(['action' => 'delete', $curriculum['id']]) ?>"
-                       onclick="return confirm('Sei sicuro di voler cancellare questo curriculum?')">
-                        <button type="button" class="btn btn-sm mr-2 btn-danger">Elimina</button>
-                    </a>
+                    <?= $this->Form->postButton('Elimina', ['action' => 'delete', $curriculum['id']], [
+                        'class' => 'btn btn-sm btn-danger mr-2',
+                        'form' => ['class' => 'd-inline'],
+                        'confirm' => 'Sei sicuro di voler cancellare questo curriculum?',
+                    ]) ?>
                 </div>
 
                 <table class="table">

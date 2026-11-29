@@ -182,6 +182,8 @@ class GroupsController extends AppController
 
     public function delete($id = null)
     {
+        $this->request->allowMethod(['post', 'delete']);
+
         if (!$this->user['admin']) {
             throw new ForbiddenException();
         }
