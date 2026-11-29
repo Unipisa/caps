@@ -1,74 +1,33 @@
 <?php
+declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
-use App\Controller\SettingsController;
-use Cake\TestSuite\IntegrationTestTrait;
-use Cake\TestSuite\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
-/**
- * App\Controller\SettingsController Test Case
- *
- */
-class SettingsControllerTest extends TestCase
+class SettingsControllerTest extends EndpointTestCase
 {
-    use IntegrationTestTrait;
-
-    /**
-     * Fixtures
-     *
-     * @var array
-     */
-    public array $fixtures = [
-        'app.Settings'
-    ];
-
-    /**
-     * Test index method
-     *
-     * @return void
-     */
-    public function testIndex()
+    public static function actors(): array
     {
-        $this->markTestIncomplete('Not implemented yet.');
+        return [['owner', false], ['other', false], ['supervisor', false], ['admin', true]];
     }
 
-    /**
-     * Test view method
-     *
-     * @return void
-     */
-    public function testView()
+    #[DataProvider('actors')]
+    public function testSettingsReadAndUpdateAreAdminOnly(string $actor, bool $allowed): void
     {
-        $this->markTestIncomplete('Not implemented yet.');
-    }
-
-    /**
-     * Test add method
-     *
-     * @return void
-     */
-    public function testAdd()
-    {
-        $this->markTestIncomplete('Not implemented yet.');
-    }
-
-    /**
-     * Test edit method
-     *
-     * @return void
-     */
-    public function testEdit()
-    {
-        $this->markTestIncomplete('Not implemented yet.');
-    }
-
-    /**
-     * Test delete method
-     *
-     * @return void
-     */
-    public function testDelete()
-    {
-        $this->markTestIncomplete('Not implemented yet.');
+        $this->asActor($actor);
+        $this->get('/settings');
+        $this->assertResponseCode($allowed ? 200 : 403);
+        $before = $this->snapshot(['Settings', 'Users', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post('/settings', ['Lorem ipsum dolor sit amet' => 'Updated setting']);
+        if ($allowed) {
+            $this->assertRedirect('/settings');
+            $this->assertSame('Updated setting', $this->getTableLocator()->get('Settings')->find()
+                ->where(['field' => 'Lorem ipsum dolor sit amet'])->firstOrFail()->value);
+        } else {
+            $this->assertResponseCode(403);
+            $this->assertEquals($before, $this->snapshot(['Settings', 'Users', 'Logs']));
+        }
+        $this->assertMailCount(0);
     }
 }
