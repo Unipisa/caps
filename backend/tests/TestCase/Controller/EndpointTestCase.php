@@ -125,16 +125,19 @@ abstract class EndpointTestCase extends MyIntegrationTestCase
 
     protected function api(string $method, string $path, mixed $payload = null): void
     {
-        $this->configRequest(['headers' => $this->actorHeaders + ['Accept' => 'application/json', 'Content-Type' => 'application/json']]);
+        $headers = $this->actorHeaders + ['Accept' => 'application/json', 'Content-Type' => 'application/json'];
         if (!in_array($method, ['get', 'head'], true) && $this->actorHeaders === []) {
-            $this->enableCsrfToken();
+            $token = base64_encode(str_repeat('c', 32));
+            $this->session(['csrfToken' => $token]);
+            $headers['X-CSRF-Token'] = $token;
         }
+        $this->configRequest(['headers' => $headers]);
         $this->{$method}('/api/v1/' . $path, $payload === null ? [] : json_encode($payload, JSON_THROW_ON_ERROR));
     }
 
     protected function apiResponse(int $status = 200): array
     {
-        $this->assertResponseCode($status);
+        $this->assertResponseCode($status, substr(strip_tags((string)$this->_response->getBody()), 0, 2000));
         $this->assertStringContainsString('application/json', $this->_response->getHeaderLine('Content-Type'));
         $response = json_decode((string)$this->_response->getBody(), true, 512, JSON_THROW_ON_ERROR);
         foreach (['data', 'code', 'message', 'pagination'] as $key) {

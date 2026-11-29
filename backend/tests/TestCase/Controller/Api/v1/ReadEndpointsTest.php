@@ -210,7 +210,7 @@ class ReadEndpointsTest extends EndpointTestCase
     public function testAnonymousReadsRequireLogin(string $path): void
     {
         $this->api('get', $path);
-        $this->assertRedirectContains('/users/login');
+        $this->assertRedirectContains('/?redirect=');
         $this->assertResponseNotContains('owner draft');
         $this->assertResponseNotContains('owner document');
     }
