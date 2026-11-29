@@ -184,4 +184,37 @@ class StudentWorkflowsTest extends EndpointTestCase
         $this->assertResponseCode(403);
         $this->assertEquals($before, $this->snapshot(['Proposals', 'Logs']));
     }
+    public function testNewFormSubmissionUsesAuthenticatedOwnerAndServerState(): void
+    {
+        $this->asActor('owner');
+        $this->enableCsrfToken();
+        $this->post('/forms/edit', ['form_template_id' => 1, 'user_id' => 3, 'state' => 'approved',
+            'data' => '{"answer":"new submission"}', 'action' => 'submit']);
+        $this->assertRedirectContains('/users/view');
+        $row = $this->getTableLocator()->get('Forms')->find()->where(['id >' => 5])->firstOrFail();
+        $this->assertSame(1, $row->user_id);
+        $this->assertSame('submitted', $row->state);
+        $this->assertSame('{"answer":"new submission"}', $row->data);
+        $this->assertSame('<p>{{answer}}</p>', $row->template_text);
+        $this->assertSame('2026-06-01 12:00:00', $row->date_submitted->format('Y-m-d H:i:s'));
+        $this->assertMailCount(1);
+        $this->assertMailSentTo('mario.rossi@rossi.com');
+    }
+
+    public function testConfiguredFormNotificationRecipientHasReadButNotEditAccess(): void
+    {
+        $this->getTableLocator()->get('FormTemplates')->updateAll(
+            ['notify_emails' => 'giovanni.blu@email.com'], ['id' => 1]
+        );
+        $this->asActor('other');
+        $this->get('/forms/view/1.json');
+        $this->assertResponseOk();
+        $this->assertSame(1, $this->viewVariable('form')['id']);
+        $before = $this->snapshot(['Forms', 'Logs']);
+        $this->enableCsrfToken();
+        $this->post('/forms/edit/1', ['form_template_id' => 1, 'data' => '{"answer":"forged"}', 'action' => 'save']);
+        $this->assertResponseCode(403);
+        $this->assertEquals($before, $this->snapshot(['Forms', 'Logs']));
+    }
+
 }

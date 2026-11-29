@@ -233,4 +233,20 @@ class WriteEndpointsTest extends EndpointTestCase
         $this->assertEquals($before, $this->snapshot(['Forms', 'Proposals', 'Logs']));
         $this->assertMailCount(0);
     }
+    public function testReadOnlyModeStopsApiWritesWithoutSideEffects(): void
+    {
+        $readonly = \Cake\Core\Configure::read('Caps.readonly');
+        \Cake\Core\Configure::write('Caps.readonly', true);
+        try {
+            $this->asActor('admin');
+            $before = $this->snapshot(['Forms', 'Proposals', 'ThesisDefenses', 'Logs']);
+            $this->api('patch', 'forms/1', ['state' => 'approved']);
+            $this->assertRedirect();
+            $this->assertEquals($before, $this->snapshot(['Forms', 'Proposals', 'ThesisDefenses', 'Logs']));
+            $this->assertMailCount(0);
+        } finally {
+            \Cake\Core\Configure::write('Caps.readonly', $readonly);
+        }
+    }
+
 }

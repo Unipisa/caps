@@ -202,17 +202,17 @@ class AdminWorkflowsTest extends EndpointTestCase
 
     public static function selectedExports(): array
     {
-        return [['degrees', 'degrees'], ['curricula', 'curricula'], ['exams', 'exams'], ['groups', 'groups'], ['forms', 'forms']];
+        return [['degrees', 'degrees'], ['curricula', 'curricula'], ['exams', 'exams'], ['groups', null], ['forms', null]];
     }
 
     #[DataProvider('selectedExports')]
-    public function testJsonExportsRespectSelection(string $path, string $key): void
+    public function testJsonExportsRespectSelection(string $path, ?string $key): void
     {
         $this->asActor('admin');
         $this->get("/$path/index.json?selection[]=1");
         $this->assertResponseOk();
         $data = json_decode((string)$this->_response->getBody(), true);
-        $this->assertSame([1], $this->recordIds($data[$key]));
+        $this->assertSame([1], $this->recordIds($key === null ? $data : $data[$key]));
         $this->assertNoPassword($data);
         $this->get("/$path/index.json?selection[]=bad");
         $this->assertResponseCode(400);
