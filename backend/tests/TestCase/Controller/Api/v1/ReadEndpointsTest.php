@@ -229,7 +229,7 @@ class ReadEndpointsTest extends EndpointTestCase
         $this->asActor('owner');
         foreach (['degrees?enabled=invalid', 'forms?user_id=1&state=invalid', 'forms?user_id=1&_sort=state&_direction=invalid'] as $path) {
             $this->api('get', $path);
-            $this->assertResponseCode(400);
+            $this->assertResponseCode(400, substr(strip_tags((string)$this->_response->getBody()), 0, 2000));
         }
     }
 
