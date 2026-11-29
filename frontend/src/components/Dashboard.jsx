@@ -167,7 +167,7 @@ class Dashboard extends CapsPage {
                                     <td>{pc.req_date}
                                     </td>
                                     <td>
-                                        <a href={`${this.props.root}proposals/${pc.id}`}>
+                                        <a href={`${this.props.root}proposals/view/${pc.id}`}>
                                         <button type="button" className="btn btn-sm btn-primary">
                                         <i className="fas fa-eye mr-2"></i>Visualizza
                                         </button></a>
