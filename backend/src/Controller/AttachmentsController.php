@@ -207,6 +207,8 @@ class AttachmentsController extends AppController
      */
     public function delete($id = null)
     {
+        $this->request->allowMethod(['post', 'delete']);
+
         $attachment = $this->Attachments->get($id, contain: [ 'Users', 'Proposals' ]);
 
         if (! $this->user || ! $this->user->canDeleteAttachment($attachment)) {

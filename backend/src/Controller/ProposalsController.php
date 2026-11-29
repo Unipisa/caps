@@ -403,6 +403,8 @@ class ProposalsController extends AppController
 
     public function delete($id)
     {
+        $this->request->allowMethod(['post', 'delete']);
+
         if (! $id) {
             throw new NotFoundException();
         }
@@ -435,6 +437,8 @@ class ProposalsController extends AppController
 
     public function duplicate($id)
     {
+        $this->request->allowMethod(['post']);
+
         if (! $id) {
             throw new NotFoundException();
         }
@@ -677,6 +681,8 @@ class ProposalsController extends AppController
 
     public function adminApprove($id = null)
     {
+        $this->request->allowMethod(['post']);
+
         if (!$this->user['admin']) {
             throw new ForbiddenException();
         }
@@ -712,6 +718,8 @@ class ProposalsController extends AppController
 
     public function adminReject($id = null)
     {
+        $this->request->allowMethod(['post']);
+
         if (!$this->user['admin']) {
             throw new ForbiddenException();
         }

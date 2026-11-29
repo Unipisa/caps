@@ -31,10 +31,11 @@
         <a href="<?= $this->Url->build(['action' => 'edit', $degree['id']]) ?>" class="mr-2">
             <button type="button" class="btn btn-sm btn-primary">Modifica</button>
         </a>
-        <a href="<?= $this->Url->build(['action' => 'delete', $degree['id']]) ?>"
-           onclick="return confirm('Sei sicuro di voler cancellare questo corso?')" class="mr-2">
-            <button type="button" class="btn btn-sm btn-danger">Elimina</button>
-        </a>
+        <?= $this->Form->postButton('Elimina', ['action' => 'delete', $degree['id']], [
+            'class' => 'btn btn-sm btn-danger mr-2',
+            'form' => ['class' => 'd-inline'],
+            'confirm' => 'Sei sicuro di voler cancellare questo corso?',
+        ]) ?>
     </div>
 
     <table class="table">

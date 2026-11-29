@@ -104,7 +104,8 @@ class ProposalsControllerTest extends MyIntegrationTestCase
         $originalData = $proposals->get(1, contain: $contain)->toArray();
 
         $this->studentSession();
-        $this->get('/proposals/duplicate/1');
+        $this->enableCsrfToken();
+        $this->post('/proposals/duplicate/1');
 
         $this->assertResponseCode(302);
         $this->assertSame(2, $proposals->find()->count());
@@ -133,7 +134,8 @@ class ProposalsControllerTest extends MyIntegrationTestCase
     {
         $this->adminSession();
 
-        $this->get('/proposals/admin-approve/1');
+        $this->enableCsrfToken();
+        $this->post('/proposals/admin-approve/1');
 
         $this->assertRedirect('/proposals/view/1');
         $this->assertMailCount(1);

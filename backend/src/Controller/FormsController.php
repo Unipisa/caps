@@ -178,6 +178,8 @@ class FormsController extends AppController
 
     public function delete($id)
     {
+        $this->request->allowMethod(['post', 'delete']);
+
         if (! $id) {
             throw new NotFoundException();
         }

@@ -210,7 +210,8 @@ class UserProfile extends CapsPage {
             return <div>
                 {this.renderUserBlock()}
                 <ProposalsBlock className="mt-4"
-                    root={this.props.root} 
+                    root={this.props.root}
+                    csrfToken={this.props.csrfToken}
                     proposals={this.state.proposals} 
                     onProposalDeleteClicked={this.onProposalDeleteClicked.bind(this)}>
                 </ProposalsBlock>
