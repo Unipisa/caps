@@ -62,6 +62,11 @@ class DashboardController extends RestController
     */
 
     function index() {
+        if (!$this->user->isAdmin()) {
+            $this->JSONResponse(ResponseCode::Forbidden);
+            return;
+        }
+
         $submitted_count = $this->Proposals->find()->where([ 'state' => 'submitted' ])->count();
         $submitted_thesis_defenses_count = $this->ThesisDefenses->find()
             ->where(['state' => 'submitted'])->count();
