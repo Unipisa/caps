@@ -45,6 +45,7 @@ class AppView extends View
     public function initialize() : void
     {
         $this->loadHelper('Form', [
+            'className' => 'CapsForm',
             'templates' => 'caps_form',
             'templateVars' => [ 'class' => 'form' ]
         ]);
