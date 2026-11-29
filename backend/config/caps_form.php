@@ -23,7 +23,7 @@
 
 return [
     // Used for button elements in button().
-    'button' => '<button class="btn btn-primary" {{attrs}}>{{text}}</button>',
+    'button' => '<button{{attrs}}>{{text}}</button>',
     // Used for checkboxes in checkbox() and multiCheckbox().
     'checkbox' => '<input class="form-check-input" type="checkbox" name="{{name}}" value="{{value}}"{{attrs}}>',
     // Input group wrapper for checkboxes created via control().

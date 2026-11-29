@@ -213,6 +213,9 @@ class StateChangingActionsTest extends MyIntegrationTestCase
         $form = $forms->item(0);
         $this->assertSame('post', strtolower($form->getAttribute('method')));
         $this->assertCount(1, $xpath->query('.//button[@type="submit"]', $form));
+        $button = $xpath->query('.//button[@type="submit"]', $form)->item(0);
+        $color = $action === '/proposals/admin-approve/1' ? 'btn-success' : 'btn-danger';
+        $this->assertSame('btn btn-sm ' . $color . ' mr-2', $button->getAttribute('class'));
         if ($page === '/proposals/view/1') {
             $approved = $action === '/proposals/admin-approve/1';
             $icon = $approved ? 'fa-check' : 'fa-times';
