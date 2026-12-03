@@ -332,7 +332,7 @@ function ThesisDefenseAdd({ root, apiRoot, csrfToken, caps, user, formTemplatesE
                                 onChange={(e) => setIsPublic(e.target.checked)}
                             />
                             <label className="form-check-label" htmlFor="public">
-                                Autorizzo la pubblicazione delle informazioni sulla tesi sul sito web e sugli schermi informativi.
+                                Autorizzo la pubblicazione del mio nome nel calendario della seduta e sul monitor dell'atrio del Dipartimento durante la sessione di laurea.
                             </label>
                         </div>                        
 
