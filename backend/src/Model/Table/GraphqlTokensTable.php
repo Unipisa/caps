@@ -31,13 +31,12 @@ final class GraphqlTokensTable extends Table
         $secret = self::PREFIX . bin2hex(random_bytes(32));
         $now = new DateTime();
         $token = $this->newEmptyEntity();
-        $token->set([
-            'user_id' => $userId,
-            'label' => $label,
-            'token_hash' => hash('sha256', $secret),
-            'created' => $now,
-            'expires_at' => $now->addDays($days),
-        ]);
+        // Assign trusted server-generated values individually; keep mass assignment disabled.
+        $token->set('user_id', $userId);
+        $token->set('label', $label);
+        $token->set('token_hash', hash('sha256', $secret));
+        $token->set('created', $now);
+        $token->set('expires_at', $now->addDays($days));
         $this->saveOrFail($token);
 
         return $secret;
