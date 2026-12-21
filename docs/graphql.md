@@ -28,6 +28,42 @@ curl -fsS https://caps.example.org/api/graphql \
   -H 'Content-Type: application/json' \
   --data '{"query":"query ($year: Int) { studyPlanStatistics(academicYear: $year, state: APPROVED) { rows { degreeName curriculumName academicYear state planCount studentCount } truncated } }","variables":{"year":2025}}'
 ```
-The query-only schema supports introspection, variables and state enum. Counts describe plans and distinct students per curriculum/cohort/state; small groups (<5) are omitted. Empty data can be legitimate. One statistics selection per request and at most 100 rows; `truncated` indicates a bounded response. No raw user records or mutations. A signed-in admin session may also POST with its session CSRF token in the X-CSRF-Token header. A request without a valid bearer token or CSRF header can be rejected by CakePHP's CSRF middleware with HTTP 403 before the GraphQL controller runs. Disable the endpoint by setting CAPS_GRAPHQL_ENABLED=false.
+The query-only schema supports introspection, variables and state enum. Counts describe plans and distinct students per curriculum/cohort/state; small groups (<5) are omitted. Empty data can be legitimate. One database-backed selection per request and at most 100 rows; `truncated` indicates a bounded response. No raw user records or mutations. A signed-in admin session may also POST with its session CSRF token in the X-CSRF-Token header. A request without a valid bearer token or CSRF header can be rejected by CakePHP's CSRF middleware with HTTP 403 before the GraphQL controller runs. Disable the endpoint by setting CAPS_GRAPHQL_ENABLED=false.
 
 Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. MCP and admin token self-service remain planned.
+
+## Catalogue discovery and course demand
+
+These fields use the same authenticated POST endpoint. Apply the additional column grants in [analytics-database.md](analytics-database.md).
+
+```graphql
+{ degrees(academicYear: 2025) { rows { id name academicYear } truncated } }
+```
+
+```graphql
+{ curricula(degreeId: 1) { rows { id name degreeId degreeName academicYear } truncated } }
+```
+
+```graphql
+{ courses(search: "algebra", limit: 50) { rows { id code name sector credits } truncated } }
+```
+
+Catalogue fields order by increasing non-person ID. To paginate a truncated response, repeat the same query and filters with afterId set to the last returned ID. Each page defaults to 50 and has a maximum of 100 rows. Course search matches literal substrings of course name/code; sector is an exact filter. Catalogue credits are standard course credits, not each student's chosen credits.
+
+```graphql
+query Popularity($year: Int!, $degree: Int) {
+  coursePopularity(academicYear: $year, degreeId: $degree, state: APPROVED, limit: 20) {
+    rows { id code name sector credits planCount studentCount }
+    truncated
+  }
+}
+```
+
+Use variables {"year": 2025, "degree": 1}. Actual degree IDs are discoverable via degrees. curriculumId is an optional filter. Popularity counts distinct proposal IDs and distinct students selecting each catalogue course in the programme cohort, defaults to APPROVED, and orders by distinct students, then distinct plans, then course ID. Counts are not enrollment or attendance and are not additive across courses. Multiple selected rows or proposals by one person do not inflate the distinct student count. Includes both required and elective catalogue selections; free-text courses are not included. Groups below five distinct students are omitted; this is a minimum guard rather than full disclosure prevention. Popularity returns a top-N ranking, not a cursor-paginated catalogue. Zero/low-count courses may not appear. Use one database-backed field per HTTP request.
+
+```sh
+curl -fsS https://caps.example.org/api/graphql \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ coursePopularity(academicYear: 2025, limit: 20) { rows { code name studentCount planCount } truncated } }"}'
+```
