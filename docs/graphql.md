@@ -4,14 +4,9 @@ Available at POST `/api/graphql` in the graphql-mcp branch image. This is a read
 
 1. Provision the SELECT-only database identity as described in [analytics-database.md](analytics-database.md).
 2. Set CAPS_ANALYTICS_ENABLED=true and all five CAPS_ANALYTICS database settings in caps.env.
-3. Set CAPS_GRAPHQL_ENABLED=true. Choose an existing CAPS administrator's username for CAPS_GRAPHQL_TOKEN_USER.
-4. Generate a secret in a trusted terminal:
-```sh
-TOKEN=$(openssl rand -hex 32)
-printf '%s' "$TOKEN" | sha256sum
-```
-Set CAPS_GRAPHQL_TOKEN_SHA256 to the resulting 64-character hash (without spaces or dash); retain TOKEN securely in your client. Do not reuse the existing CAPS administrator bearer token. This temporary instance-configured token is scoped to the POST /api/graphql route only. Rotate it by replacing the configured hash and restarting. Personal token UI is future work.
-5. Recreate CAPS to load its environment. Use HTTPS for remote access. The administrator's persisted role is checked on every request.
+3. Set CAPS_GRAPHQL_ENABLED=true and recreate CAPS to load its environment. The startup script applies database migrations, including the personal token table.
+4. Sign in as an existing CAPS administrator and choose **Gestione → Analisi / Accesso API**, or visit `/analytics/api-access`. Give the token a name and choose 30, 90 or 365 days. Copy the full `caps_gql_...` secret when it is displayed; it cannot be retrieved again. Store it securely in your client as TOKEN. You can list and revoke only your own tokens from this page.
+5. Use HTTPS for remote access (and disable debug mode). Personal tokens are scoped exclusively to the GraphQL POST endpoint and are stored only as SHA-256 digests in the main CAPS database, not the analytical database. Expiration, revocation and loss of administrator privileges are checked on each request. The earlier instance-configured CAPS_GRAPHQL_TOKEN_SHA256 and CAPS_GRAPHQL_TOKEN_USER remain optional for compatibility; remove them and recreate the container to disable the bootstrap credential. Never reuse the existing CAPS administrator bearer token.
 6. Verify the endpoint (no analytical database access needed for this query):
 ```sh
 curl -fsS https://caps.example.org/api/graphql \
@@ -30,7 +25,7 @@ curl -fsS https://caps.example.org/api/graphql \
 ```
 The query-only schema supports introspection, variables and state enum. Counts describe plans and distinct students per curriculum/cohort/state; small groups (<5) are omitted. Empty data can be legitimate. One database-backed selection per request and at most 100 rows; `truncated` indicates a bounded response. No raw user records or mutations. A signed-in admin session may also POST with its session CSRF token in the X-CSRF-Token header. A request without a valid bearer token or CSRF header can be rejected by CakePHP's CSRF middleware with HTTP 403 before the GraphQL controller runs. Disable the endpoint by setting CAPS_GRAPHQL_ENABLED=false.
 
-Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. MCP and admin token self-service remain planned.
+Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. Native MCP and OAuth integration remain planned. The API access page includes the GraphQL instructions and explains the current MCP status.
 
 ## Catalogue discovery and course demand
 
