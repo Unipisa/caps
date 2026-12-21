@@ -38,7 +38,7 @@ final class StudyPlanStatisticsTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->connection->disconnect();
+        $this->connection->getDriver()->disconnect();
         parent::tearDown();
     }
 

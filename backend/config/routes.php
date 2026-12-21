@@ -34,6 +34,8 @@ return function (RouteBuilder $routes) {
         $routes->connect('/', [ 'controller' => 'Users', 'action' => 'login' ]);
         $routes->connect('/users/login', [ 'controller' => 'Users', 'action' => 'login' ]);
 
+        $routes->connect('/api/graphql', ['controller' => 'Graphql', 'action' => 'index']);
+
         $routes->prefix('api/v1', function (RouteBuilder $routes) {
         $api_controllers = [ 
             'Curricula', 'Degrees', 'DegreeSessions', 'Documents', 
