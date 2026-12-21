@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\Authentication;
 
+use Authentication\IdentityInterface;
 use Cake\Core\Configure;
 use Cake\ORM\TableRegistry;
 use Psr\Http\Message\ServerRequestInterface;
@@ -52,10 +53,19 @@ final class GraphqlAccess
             $user = $users->find()->where(['username' => $username])->first();
         } else {
             $identity = $request->getAttribute('identity');
-            if ($identity === null) {
+            if (!$identity instanceof IdentityInterface) {
                 return 401;
             }
-            $user = $users->find()->where(['id' => $identity->getIdentifier()])->first();
+            // CAPS User::getIdentifier() returns the username, not the
+            // integer primary key. Use both persisted identity fields to
+            // avoid resolving a stale session to a different account.
+            $username = $identity->getIdentifier();
+            $id = $identity->getOriginalData()['id'] ?? null;
+            if (!is_string($username) || $username === ''
+                || (!is_int($id) && !(is_string($id) && ctype_digit($id)))) {
+                return 401;
+            }
+            $user = $users->find()->where(['id' => $id, 'username' => $username])->first();
         }
 
         return $user !== null && $user->isAdmin() ? 200 : 403;

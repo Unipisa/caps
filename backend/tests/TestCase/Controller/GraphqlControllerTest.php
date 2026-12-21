@@ -108,6 +108,15 @@ final class GraphqlControllerTest extends TestCase
         $this->assertResponseCode(403);
     }
 
+    public function testSessionAdministratorRoleRevocationTakesEffect(): void
+    {
+        $users = TableRegistry::getTableLocator()->get('Users');
+        $this->session(['Auth' => $users->get(2)]);
+        $users->updateAll(['admin' => false], ['id' => 2]);
+        $this->query(null, csrf: true);
+        $this->assertResponseCode(403);
+    }
+
     public function testInvalidTokenWithoutCsrfDenied(): void
     {
         $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(2)]);
