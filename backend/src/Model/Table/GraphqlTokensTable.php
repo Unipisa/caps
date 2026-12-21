@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Model\Table;
+
+use Cake\I18n\DateTime;
+use Cake\ORM\Table;
+use InvalidArgumentException;
+
+final class GraphqlTokensTable extends Table
+{
+    public const PREFIX = 'caps_gql_';
+    public const LIFETIMES = [30, 90, 365];
+
+    public function initialize(array $config): void
+    {
+        parent::initialize($config);
+        $this->setTable('graphql_tokens');
+        $this->setPrimaryKey('id');
+        $this->belongsTo('Users');
+    }
+
+    /** Return the plaintext once, and persist only its SHA-256 digest. */
+    public function issue(int $userId, string $label, int $days): string
+    {
+        $label = trim($label);
+        if ($label === '' || mb_strlen($label) > 100 || !in_array($days, self::LIFETIMES, true)) {
+            throw new InvalidArgumentException('Invalid token label or lifetime');
+        }
+
+        $secret = self::PREFIX . bin2hex(random_bytes(32));
+        $now = new DateTime();
+        $token = $this->newEmptyEntity();
+        $token->set([
+            'user_id' => $userId,
+            'label' => $label,
+            'token_hash' => hash('sha256', $secret),
+            'created' => $now,
+            'expires_at' => $now->addDays($days),
+        ]);
+        $this->saveOrFail($token);
+
+        return $secret;
+    }
+
+    /** This namespace is reserved exclusively for GraphQL bearer tokens. */
+    public function findActiveOwner(string $secret): ?int
+    {
+        if (!preg_match('/\Acaps_gql_[a-f0-9]{64}\z/D', $secret)) {
+            return null;
+        }
+        $token = $this->find()
+            ->select(['user_id'])
+            ->where([
+                'token_hash' => hash('sha256', $secret),
+                'revoked_at IS' => null,
+                'expires_at >' => new DateTime(),
+            ])
+            ->first();
+
+        return $token === null ? null : (int)$token->user_id;
+    }
+
+    public function revoke(int $userId, int $id): bool
+    {
+        return $this->updateAll(
+            ['revoked_at' => new DateTime()],
+            ['id' => $id, 'user_id' => $userId, 'revoked_at IS' => null],
+        ) === 1;
+    }
+}

@@ -13,7 +13,7 @@ final class GraphqlControllerTest extends TestCase
 {
     use IntegrationTestTrait;
 
-    protected array $fixtures = ['app.Users'];
+    protected array $fixtures = ['app.Users', 'app.GraphqlTokens'];
     private const TOKEN = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
     protected function setUp(): void
@@ -50,6 +50,50 @@ final class GraphqlControllerTest extends TestCase
         }
         $this->configRequest(['headers' => $headers]);
         $this->post('/api/graphql', json_encode(['query' => $query]));
+    }
+
+    public function testPersonalTokenWithoutBootstrapConfiguration(): void
+    {
+        Configure::delete('Graphql.tokenHash');
+        Configure::delete('Graphql.username');
+        $token = TableRegistry::getTableLocator()->get('GraphqlTokens')->issue(2, 'Analysis', 30);
+        $this->query($token);
+        $this->assertResponseOk();
+        $this->assertResponseContains('"apiVersion":"1"');
+    }
+
+    public function testRevokedPersonalTokenDenied(): void
+    {
+        $tokens = TableRegistry::getTableLocator()->get('GraphqlTokens');
+        $secret = $tokens->issue(2, 'Analysis', 30);
+        $tokens->revoke(2, (int)$tokens->find()->firstOrFail()->id);
+        $this->query($secret, csrf: true);
+        $this->assertResponseCode(401);
+    }
+
+    public function testExpiredPersonalTokenDenied(): void
+    {
+        $tokens = TableRegistry::getTableLocator()->get('GraphqlTokens');
+        $secret = $tokens->issue(2, 'Analysis', 30);
+        $tokens->updateAll(['expires_at' => new \Cake\I18n\DateTime('2000-01-01')], ['user_id' => 2]);
+        $this->query($secret, csrf: true);
+        $this->assertResponseCode(401);
+    }
+
+    public function testPersonalTokenRoleChangeDenied(): void
+    {
+        $secret = TableRegistry::getTableLocator()->get('GraphqlTokens')->issue(2, 'Analysis', 30);
+        TableRegistry::getTableLocator()->get('Users')->updateAll(['admin' => false], ['id' => 2]);
+        $this->query($secret);
+        $this->assertResponseCode(403);
+    }
+
+    public function testPersonalTokenCannotAuthenticateRestApi(): void
+    {
+        $secret = TableRegistry::getTableLocator()->get('GraphqlTokens')->issue(2, 'Analysis', 30);
+        $this->configRequest(['headers' => ['Authorization' => 'Bearer ' . $secret]]);
+        $this->get('/api/v1/documents');
+        $this->assertRedirect();
     }
 
     public function testConfiguredTokenWithoutCsrf(): void

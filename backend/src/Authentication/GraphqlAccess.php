@@ -3,15 +3,14 @@ declare(strict_types=1);
 
 namespace App\Authentication;
 
+use App\Model\Entity\User;
+use App\Model\Table\GraphqlTokensTable;
 use Authentication\IdentityInterface;
 use Cake\Core\Configure;
 use Cake\ORM\TableRegistry;
 use Psr\Http\Message\ServerRequestInterface;
 
-/**
- * Endpoint-scoped access, independent of the legacy administrator bearer token.
- * The configured token is a temporary bootstrap mechanism, not a CAPS session.
- */
+/** Endpoint-scoped access; neither GraphQL bearer becomes a CAPS session. */
 final class GraphqlAccess
 {
     public static function enabled(): bool
@@ -19,53 +18,76 @@ final class GraphqlAccess
         return Configure::read('Graphql.enabled', getenv('CAPS_GRAPHQL_ENABLED') === 'true') === true;
     }
 
-    public static function matchesToken(ServerRequestInterface $request): bool
+    /** Resolve the credential to an owner lookup without accepting any other path. */
+    private static function tokenOwner(ServerRequestInterface $request): ?array
     {
         if (!self::enabled() || $request->getMethod() !== 'POST'
             || $request->getUri()->getPath() !== '/api/graphql') {
-            return false;
-        }
-        $hash = (string)Configure::read('Graphql.tokenHash', getenv('CAPS_GRAPHQL_TOKEN_SHA256') ?: '');
-        $username = (string)Configure::read('Graphql.username', getenv('CAPS_GRAPHQL_TOKEN_USER') ?: '');
-        if ($username === '' || !preg_match('/\A[a-f0-9]{64}\z/D', $hash)) {
-            return false;
+            return null;
         }
         $header = $request->getHeaderLine('Authorization');
-        if (!preg_match('/\ABearer ([a-f0-9]{64})\z/iD', $header, $matches)) {
-            return false;
+        if (!preg_match('/\ABearer (\S+)\z/iD', $header, $matches)) {
+            return null;
+        }
+        $secret = $matches[1];
+        if (str_starts_with($secret, GraphqlTokensTable::PREFIX)) {
+            $id = TableRegistry::getTableLocator()->get('GraphqlTokens')->findActiveOwner($secret);
+
+            return $id === null ? null : ['id' => $id];
         }
 
-        return hash_equals($hash, hash('sha256', $matches[1]));
+        // Preserve the temporary environment-configured bootstrap credential.
+        $hash = (string)Configure::read('Graphql.tokenHash', getenv('CAPS_GRAPHQL_TOKEN_SHA256') ?: '');
+        $username = (string)Configure::read('Graphql.username', getenv('CAPS_GRAPHQL_TOKEN_USER') ?: '');
+        if ($username === '' || !preg_match('/\A[a-f0-9]{64}\z/D', $hash)
+            || !preg_match('/\A[a-f0-9]{64}\z/iD', $secret)
+            || !hash_equals($hash, hash('sha256', $secret))) {
+            return null;
+        }
+
+        return ['username' => $username];
     }
 
-    /**
-     * Return 200, 401 or 403. Recheck the stored role on every call.
-     * An explicit invalid bearer never falls back to a cookie identity.
-     */
+    public static function matchesToken(ServerRequestInterface $request): bool
+    {
+        return self::tokenOwner($request) !== null;
+    }
+
+    /** Resolve a persisted identity, never an explicit bearer credential. */
+    public static function sessionUser(ServerRequestInterface $request): ?User
+    {
+        if ($request->hasHeader('Authorization')) {
+            return null;
+        }
+        $identity = $request->getAttribute('identity');
+        if (!$identity instanceof IdentityInterface) {
+            return null;
+        }
+        $username = $identity->getIdentifier();
+        $id = $identity->getOriginalData()['id'] ?? null;
+        if (!is_string($username) || $username === ''
+            || (!is_int($id) && !(is_string($id) && ctype_digit($id)))) {
+            return null;
+        }
+
+        return TableRegistry::getTableLocator()->get('Users')->find()
+            ->where(['id' => $id, 'username' => $username])->first();
+    }
+
+    /** Recheck the stored role on every call; never fall back from an invalid bearer. */
     public static function status(ServerRequestInterface $request): int
     {
-        $users = TableRegistry::getTableLocator()->get('Users');
         if ($request->hasHeader('Authorization')) {
-            if (!self::matchesToken($request)) {
+            $owner = self::tokenOwner($request);
+            if ($owner === null) {
                 return 401;
             }
-            $username = (string)Configure::read('Graphql.username', getenv('CAPS_GRAPHQL_TOKEN_USER') ?: '');
-            $user = $users->find()->where(['username' => $username])->first();
+            $user = TableRegistry::getTableLocator()->get('Users')->find()->where($owner)->first();
         } else {
-            $identity = $request->getAttribute('identity');
-            if (!$identity instanceof IdentityInterface) {
+            if (!$request->getAttribute('identity') instanceof IdentityInterface) {
                 return 401;
             }
-            // CAPS User::getIdentifier() returns the username, not the
-            // integer primary key. Use both persisted identity fields to
-            // avoid resolving a stale session to a different account.
-            $username = $identity->getIdentifier();
-            $id = $identity->getOriginalData()['id'] ?? null;
-            if (!is_string($username) || $username === ''
-                || (!is_int($id) && !(is_string($id) && ctype_digit($id)))) {
-                return 401;
-            }
-            $user = $users->find()->where(['id' => $id, 'username' => $username])->first();
+            $user = self::sessionUser($request);
         }
 
         return $user !== null && $user->isAdmin() ? 200 : 403;
