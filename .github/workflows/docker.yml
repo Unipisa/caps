@@ -48,7 +48,7 @@ jobs:
         if: >-
           github.event_name == 'push' &&
           github.repository == 'Unipisa/caps' &&
-          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/graphql-mcp')
         with:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
