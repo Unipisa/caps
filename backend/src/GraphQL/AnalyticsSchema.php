@@ -20,7 +20,8 @@ final class AnalyticsSchema
         string $query,
         ?array $variables,
         ?string $operationName,
-        callable $summarize
+        callable $summarize,
+        array $datasets = []
     ): array {
         $calls = 0;
         $state = new EnumType([
@@ -63,7 +64,7 @@ final class AnalyticsSchema
                     ],
                     'resolve' => static function ($root, array $args) use ($summarize, &$calls): array {
                         if (++$calls > 1) {
-                            throw new UserError('Only one studyPlanStatistics selection is allowed per request.');
+                            throw new UserError('Only one database-backed selection is allowed per request.');
                         }
                         try {
                             return $summarize(
@@ -77,6 +78,7 @@ final class AnalyticsSchema
                         }
                     },
                 ],
+                ...self::additionalFields($state, $datasets, $calls),
             ],
         ])]);
         $rules = DocumentValidator::allRules();
@@ -86,6 +88,84 @@ final class AnalyticsSchema
             $schema, $query, null, null, $variables, $operationName, null, $rules,
             ['recursionLimit' => 64, 'maxTokens' => 2500, 'maxQueryComplexity' => 500]
         )->toArray();
+    }
+
+    private static function additionalFields(EnumType $state, array $datasets, int &$calls): array
+    {
+        $cursor = ['afterId' => Type::int(), 'limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => 50]];
+        $year = ['academicYear' => Type::int()];
+        $degreeFields = [
+            'id' => self::field(Type::int(), 'id'),
+            'name' => self::field(Type::string(), 'name'),
+            'academicYear' => self::field(Type::int(), 'academic_year'),
+        ];
+        $courseFields = [
+            'id' => self::field(Type::int(), 'id'),
+            'code' => self::field(Type::string(), 'code'),
+            'name' => self::field(Type::string(), 'name'),
+            'sector' => self::field(Type::string(), 'sector'),
+            'credits' => self::field(Type::int(), 'credits'),
+        ];
+        $specifications = [
+            'degrees' => ['Degree', 'Degree programmes and cohorts ordered by ID.', $degreeFields, $year + $cursor],
+            'curricula' => [
+                'Curriculum', 'Curricula and their degree cohorts ordered by ID.',
+                $degreeFields + [
+                    'degreeId' => self::field(Type::int(), 'degree_id'),
+                    'degreeName' => self::field(Type::string(), 'degree_name'),
+                ], $year + ['degreeId' => Type::int()] + $cursor,
+            ],
+            'courses' => [
+                'Course', 'Catalogue courses, not student-entered free-choice descriptions.',
+                $courseFields, ['search' => Type::string(), 'sector' => Type::string()] + $cursor,
+            ],
+            'coursePopularity' => [
+                'CoursePopularityRow',
+                'Distinct current study plans and students selecting courses for a programme cohort; defaults to approved. '
+                    . 'Groups below five students omitted. Not actual attendance.',
+                $courseFields + [
+                    'planCount' => self::field(Type::int(), 'plan_count'),
+                    'studentCount' => self::field(Type::int(), 'student_count'),
+                ],
+                [
+                    'academicYear' => Type::nonNull(Type::int()),
+                    'degreeId' => Type::int(),
+                    'curriculumId' => Type::int(),
+                    'state' => ['type' => Type::nonNull($state), 'defaultValue' => 'approved'],
+                    'limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => 20],
+                ],
+            ],
+        ];
+        $fields = [];
+        foreach ($specifications as $name => [$typeName, $description, $rowFields, $args]) {
+            $row = new ObjectType(['name' => $typeName, 'fields' => $rowFields]);
+            $page = new ObjectType([
+                'name' => $typeName . 'Page',
+                'fields' => [
+                    'rows' => Type::nonNull(Type::listOf(Type::nonNull($row))),
+                    'truncated' => Type::nonNull(Type::boolean()),
+                ],
+            ]);
+            $fields[$name] = [
+                'description' => $description,
+                'type' => $page,
+                'args' => $args,
+                'resolve' => static function ($root, array $arguments) use ($name, $datasets, &$calls): array {
+                    if (++$calls > 1) {
+                        throw new UserError('Only one database-backed selection is allowed per request.');
+                    }
+                    if (!isset($datasets[$name])) {
+                        throw new UserError('Dataset unavailable.');
+                    }
+                    try {
+                        return $datasets[$name]($arguments);
+                    } catch (InvalidArgumentException $exception) {
+                        throw new UserError($exception->getMessage());
+                    }
+                },
+            ];
+        }
+        return $fields;
     }
 
     private static function field(Type $type, string $key): array
