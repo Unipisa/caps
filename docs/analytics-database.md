@@ -1,6 +1,6 @@
 # Analytical database connection (milestone 1)
 
-The first internal study-plan aggregate is implemented. No HTTP endpoint is enabled yet.
+The first internal study-plan aggregate is implemented. The optional GraphQL endpoint is documented in [graphql.md](graphql.md).
 Keep `CAPS_ANALYTICS_ENABLED=false` unless testing a provisioned account on a test database.
 
 Provision a **new non-owner account** using your database administrator. Do not use the CAPS application account.
@@ -34,4 +34,4 @@ ALTER ROLE caps_analytics SET statement_timeout = '5s';
 
 Check inherited and PUBLIC privileges, ensuring the account cannot modify any table or read other sensitive columns. Default transaction read-only is defense in depth, not a substitute for grants.
 
-Set the six `CAPS_ANALYTICS_*` environment variables in the Docker config template. Credentials are mandatory and independent of the application's datasource. The connection is lazy and disabled unless explicitly enabled. The first fixed query uses internal user IDs only for distinct counts and never returns them; it suppresses groups below five distinct students and bounds output, but broader privacy controls are required before exposure. No API/token/OAuth implementation is present yet. Verify permissions, including rejected writes and reads of sensitive tables, on each target engine before exposing data. Rely on database privileges, not PHP, to enforce the distinction from operational credentials.
+Set the six `CAPS_ANALYTICS_*` environment variables in the Docker config template. Credentials are mandatory and independent of the application's datasource. The connection is lazy and disabled unless explicitly enabled. The first fixed query uses internal user IDs only for distinct counts and never returns them; it suppresses groups below five distinct students and bounds output, but broader privacy controls are required before exposure. A temporary scoped GraphQL bearer is supported; personal token management and OAuth remain planned. Verify permissions, including rejected writes and reads of sensitive tables, on each target engine before exposing data. Rely on database privileges, not PHP, to enforce the distinction from operational credentials.

@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Authentication\GraphqlAccess;
+use App\GraphQL\AnalyticsSchema;
+use App\Service\Analytics\StudyPlanStatistics;
+use Cake\Controller\Controller;
+use Cake\Http\Response;
+use JsonException;
+use Throwable;
+
+final class GraphqlController extends Controller
+{
+    private const MAX_BODY = 16384;
+
+    public function index(): Response
+    {
+        if (!GraphqlAccess::enabled()) {
+            return $this->json(404, ['errors' => [['message' => 'Not found']]]);
+        }
+        if ($this->request->getMethod() !== 'POST') {
+            return $this->json(405, ['errors' => [['message' => 'POST required']]])->withHeader('Allow', 'POST');
+        }
+        $status = GraphqlAccess::status($this->request);
+        if ($status !== 200) {
+            $response = $this->json($status, ['errors' => [['message' => 'Access denied']]]);
+            return $status === 401 ? $response->withHeader('WWW-Authenticate', 'Bearer') : $response;
+        }
+        $mediaType = strtolower(trim(explode(';', $this->request->getHeaderLine('Content-Type'))[0]));
+        if ($mediaType !== 'application/json') {
+            return $this->json(415, ['errors' => [['message' => 'application/json required']]]);
+        }
+        $body = $this->request->getBody()->read(self::MAX_BODY + 1);
+        if (strlen($body) > self::MAX_BODY || !$this->request->getBody()->eof()) {
+            return $this->json(413, ['errors' => [['message' => 'Request too large']]]);
+        }
+        try {
+            $input = json_decode($body, false, 32, JSON_THROW_ON_ERROR);
+        } catch (JsonException $exception) {
+            return $this->json(400, ['errors' => [['message' => 'Invalid JSON']]]);
+        }
+        if (!$input instanceof \stdClass || !is_string($input->query ?? null)
+            || trim($input->query) === ''
+            || (isset($input->variables) && !$input->variables instanceof \stdClass)
+            || (isset($input->operationName) && !is_string($input->operationName))) {
+            return $this->json(400, ['errors' => [['message' => 'Invalid GraphQL request']]]);
+        }
+        try {
+            $result = AnalyticsSchema::execute(
+                $input->query,
+                isset($input->variables) ? (array)$input->variables : null,
+                $input->operationName ?? null,
+                static fn ($year, $degree, $state, $limit) => StudyPlanStatistics::fromConfiguration()
+                    ->summarize($year, $degree, $state, $limit)
+            );
+        } catch (Throwable $exception) {
+            return $this->json(500, ['errors' => [['message' => 'GraphQL execution failed']]]);
+        }
+
+        return $this->json(200, $result);
+    }
+
+    private function json(int $status, array $result): Response
+    {
+        return $this->response->withStatus($status)->withType('application/json')
+            ->withHeader('Cache-Control', 'no-store')
+            ->withStringBody(json_encode($result, JSON_THROW_ON_ERROR));
+    }
+}
