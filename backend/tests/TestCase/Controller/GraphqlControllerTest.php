@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
 use Cake\Core\Configure;
+use Cake\Http\Middleware\SessionCsrfProtectionMiddleware;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
 use Cake\TestSuite\TestCase;
@@ -32,9 +33,18 @@ final class GraphqlControllerTest extends TestCase
         parent::tearDown();
     }
 
-    private function query(?string $token = self::TOKEN, string $query = '{ apiVersion }'): void
-    {
+    private function query(
+        ?string $token = self::TOKEN,
+        string $query = '{ apiVersion }',
+        bool $csrf = false
+    ): void {
         $headers = ['Content-Type' => 'application/json'];
+        // JSON requests need a CSRF header, not a form-body _csrfToken.
+        if ($csrf) {
+            $csrfToken = (new SessionCsrfProtectionMiddleware())->createToken();
+            $this->session(['csrfToken' => $csrfToken]);
+            $headers['X-CSRF-Token'] = $csrfToken;
+        }
         if ($token !== null) {
             $headers['Authorization'] = 'Bearer ' . $token;
         }
@@ -52,8 +62,7 @@ final class GraphqlControllerTest extends TestCase
     public function testDisabledEndpoint(): void
     {
         Configure::write('Graphql.enabled', false);
-        $this->enableCsrfToken();
-        $this->query();
+        $this->query(csrf: true);
         $this->assertResponseCode(404);
     }
 
@@ -66,17 +75,44 @@ final class GraphqlControllerTest extends TestCase
 
     public function testAnonymousDenied(): void
     {
-        $this->enableCsrfToken();
-        $this->query(null);
+        $this->query(null, csrf: true);
         $this->assertResponseCode(401);
     }
 
     public function testInvalidTokenDoesNotFallBackToSession(): void
     {
         $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(2)]);
-        $this->enableCsrfToken();
-        $this->query(str_repeat('b', 64));
+        $this->query(str_repeat('b', 64), csrf: true);
         $this->assertResponseCode(401);
+    }
+
+    public function testAdministratorSessionWithCsrf(): void
+    {
+        $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(2)]);
+        $this->query(null, csrf: true);
+        $this->assertResponseOk();
+        $this->assertResponseContains('"apiVersion":"1"');
+    }
+
+    public function testAdministratorSessionWithoutCsrfDenied(): void
+    {
+        $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(2)]);
+        $this->query(null);
+        $this->assertResponseCode(403);
+    }
+
+    public function testNonAdministratorSessionWithCsrfDenied(): void
+    {
+        $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(1)]);
+        $this->query(null, csrf: true);
+        $this->assertResponseCode(403);
+    }
+
+    public function testInvalidTokenWithoutCsrfDenied(): void
+    {
+        $this->session(['Auth' => TableRegistry::getTableLocator()->get('Users')->get(2)]);
+        $this->query(str_repeat('b', 64));
+        $this->assertResponseCode(403);
     }
 
     public function testExistingAdministratorTokenNotAccepted(): void
