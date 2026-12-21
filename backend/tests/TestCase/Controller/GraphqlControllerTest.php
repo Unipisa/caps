@@ -146,6 +146,29 @@ final class GraphqlControllerTest extends TestCase
         $this->assertResponseNotContains('"apiVersion":"1"');
     }
 
+    public function testBodyAtExactLimitAccepted(): void
+    {
+        $this->configRequest(['headers' => [
+            'Content-Type' => 'application/json',
+            'Authorization' => 'Bearer ' . self::TOKEN,
+        ]]);
+        $body = str_pad('{"query":"{ apiVersion }"}', 16384, ' ');
+        $this->post('/api/graphql', $body);
+        $this->assertResponseOk();
+        $this->assertResponseContains('"apiVersion":"1"');
+    }
+
+    public function testBodyAboveLimitRejected(): void
+    {
+        $this->configRequest(['headers' => [
+            'Content-Type' => 'application/json',
+            'Authorization' => 'Bearer ' . self::TOKEN,
+        ]]);
+        $body = str_pad('{"query":"{ apiVersion }"}', 16385, ' ');
+        $this->post('/api/graphql', $body);
+        $this->assertResponseCode(413);
+    }
+
     public function testGetNotAllowed(): void
     {
         $this->get('/api/graphql');
