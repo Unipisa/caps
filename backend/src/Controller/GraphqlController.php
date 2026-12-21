@@ -5,10 +5,12 @@ namespace App\Controller;
 
 use App\Authentication\GraphqlAccess;
 use App\GraphQL\AnalyticsSchema;
+use App\GraphQL\BoundedRequestBody;
 use App\Service\Analytics\StudyPlanStatistics;
 use Cake\Controller\Controller;
 use Cake\Http\Response;
 use JsonException;
+use RuntimeException;
 use Throwable;
 
 final class GraphqlController extends Controller
@@ -32,8 +34,12 @@ final class GraphqlController extends Controller
         if ($mediaType !== 'application/json') {
             return $this->json(415, ['errors' => [['message' => 'application/json required']]]);
         }
-        $body = $this->request->getBody()->read(self::MAX_BODY + 1);
-        if (strlen($body) > self::MAX_BODY || !$this->request->getBody()->eof()) {
+        try {
+            $body = BoundedRequestBody::read($this->request->getBody(), self::MAX_BODY);
+        } catch (RuntimeException $exception) {
+            return $this->json(400, ['errors' => [['message' => 'Unable to read request body']]]);
+        }
+        if ($body === null) {
             return $this->json(413, ['errors' => [['message' => 'Request too large']]]);
         }
         try {
