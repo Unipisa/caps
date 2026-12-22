@@ -37,6 +37,8 @@ return function (RouteBuilder $routes) {
         $routes->connect('/analytics/api-access', ['controller' => 'GraphqlTokens', 'action' => 'index']);
         $routes->connect('/analytics/explorer', ['controller' => 'GraphqlTokens', 'action' => 'explorer']);
         $routes->connect('/api/graphql', ['controller' => 'Graphql', 'action' => 'index']);
+        $routes->connect('/api/files/{kind}/{id}', ['controller' => 'AnalyticsFiles', 'action' => 'download'])
+            ->setPass(['kind', 'id']);
         $routes->connect('/mcp', ['controller' => 'Mcp', 'action' => 'index']);
         $routes->connect('/oauth/authorize', ['controller' => 'McpOauth', 'action' => 'authorize']);
         $routes->connect('/oauth/token', ['controller' => 'McpOauth', 'action' => 'token']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Authentication\GraphqlAccess;
+use App\Authentication\FileAccess;
 use App\Mcp\Configuration as McpConfiguration;
 use App\Mcp\OAuthRepository;
 use App\Model\Table\GraphqlTokensTable;
@@ -71,7 +72,11 @@ final class GraphqlTokensController extends AppController
                     || trim($label) === '' || mb_strlen(trim($label)) > 100) {
                     throw new BadRequestException(__('Nome o durata del token non validi'));
                 }
-                $secret = $tokens->issue($id, $label, (int)$days);
+                $scope = $request->getData('scope', 'graphql');
+                if ($scope !== 'graphql' && !($scope === 'files' && FileAccess::enabled())) {
+                    throw new BadRequestException('Invalid token scope');
+                }
+                $secret = $tokens->issue($id, $label, (int)$days, $scope);
             } elseif ($operation === 'revoke') {
                 $tokenId = $request->getData('token_id');
                 if (!is_scalar($tokenId) || !ctype_digit((string)$tokenId) || (int)$tokenId <= 0
@@ -98,12 +103,13 @@ final class GraphqlTokensController extends AppController
             }
         }
         $this->set([
+            'filesEnabled' => FileAccess::enabled(),
             'mcpEnabled' => McpConfiguration::enabled(),
             'mcpInfo' => $mcp === null ? null : [
                 'url' => $mcp->resource, 'clientId' => $mcp->clientId, 'redirectUri' => $mcp->redirectUri,
             ],
             'tokens' => $tokens->find()
-                ->select(['id', 'label', 'created', 'expires_at', 'revoked_at'])
+                ->select(['id', 'label', 'scope', 'created', 'expires_at', 'revoked_at'])
                 ->where(['user_id' => $id])
                 ->orderBy(['created' => 'DESC', 'id' => 'DESC'])
                 ->all(),

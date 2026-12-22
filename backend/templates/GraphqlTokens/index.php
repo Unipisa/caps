@@ -6,7 +6,7 @@ $endpoint = $this->Url->build(['controller' => 'Graphql', 'action' => 'index'], 
     <h1 class="h3 mb-2">Analisi / Accesso API</h1>
     <?= $this->Html->link('Apri GraphQL Explorer', ['action' => 'explorer'], ['class' => 'btn btn-primary mb-2']) ?>
 </div>
-<p>Genera token personali per interrogare le API GraphQL di CAPS in sola lettura.
+<p>Genera token personali per le API di CAPS in sola lettura.
     I token sono riservati agli amministratori e non permettono di accedere alle altre API di CAPS.</p>
 
 <?php if ($newToken): ?>
@@ -56,6 +56,15 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
             <?php endforeach; ?>
         </select>
     </div>
+    <?php if ($filesEnabled): ?>
+    <div class="form-group">
+        <label for="token-scope">Ambito del token</label>
+        <select id="token-scope" name="scope" class="form-control">
+            <option value="graphql">GraphQL (sola lettura dei dati)</option>
+            <option value="files">Download documenti (solo file)</option>
+        </select>
+    </div>
+    <?php endif; ?>
     <button class="btn btn-primary" type="submit">Genera token</button>
     <?= $this->Form->end() ?>
 <?php else: ?>
@@ -66,12 +75,13 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
 <?= $this->element('card-start', ['header' => 'I miei token']) ?>
 <div class="table-responsive">
     <table class="table">
-        <thead><tr><th>Nome</th><th>Creato</th><th>Scadenza</th><th>Stato</th><th>Azioni</th></tr></thead>
+        <thead><tr><th>Nome</th><th>Ambito</th><th>Creato</th><th>Scadenza</th><th>Stato</th><th>Azioni</th></tr></thead>
         <tbody>
         <?php foreach ($tokens as $token): ?>
             <?php $active = $token->revoked_at === null && $token->expires_at > $now; ?>
             <tr>
                 <td><?= h($token->label) ?></td>
+                <td><?= h($token->scope) ?></td>
                 <td><?= h($token->created->format('d/m/Y H:i')) ?></td>
                 <td><?= h($token->expires_at->format('d/m/Y H:i')) ?></td>
                 <td><?= $token->revoked_at !== null ? 'Revocato' : ($active ? 'Attivo' : 'Scaduto') ?></td>
@@ -88,7 +98,7 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
             </tr>
         <?php endforeach; ?>
         <?php if (count($tokens) === 0): ?>
-            <tr><td colspan="5" class="text-muted">Non hai ancora generato token.</td></tr>
+            <tr><td colspan="6" class="text-muted">Non hai ancora generato token.</td></tr>
         <?php endif; ?>
         </tbody>
     </table>
@@ -106,6 +116,14 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
 <p>Le analisi richiedono anche la configurazione della connessione analitica, che può usare le credenziali del database di CAPS oppure un utente dedicato in sola lettura.
     Consulta la <a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/graphql.md" rel="noreferrer">documentazione GraphQL</a>.</p>
 <?= $this->element('card-end') ?>
+
+<?php if ($filesEnabled): ?>
+<?= $this->element('card-start', ['header' => 'Download documenti e allegati']) ?>
+<p>Genera un token con ambito download file, distinto dai token GraphQL e dalle autorizzazioni MCP.
+    Leggi il campo <code>apiDownloadPath</code> nei metadati GraphQL, poi usa il token dedicato per una richiesta GET via HTTPS. Non inserire il token nell'URL.</p>
+<p><a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/graphql-parity-implementation.md" rel="noreferrer">Istruzioni ed esempi</a></p>
+<?= $this->element('card-end') ?>
+<?php endif; ?>
 
 <?= $this->element('card-start', ['header' => 'MCP / ChatGPT']) ?>
 <?php if ($mcpInfo !== null): ?>
