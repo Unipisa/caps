@@ -33,9 +33,6 @@ final class RecordQueries
      */
     public function fetch(string $dataset, array $args): mixed
     {
-        if (in_array($dataset, ['changeWatermark', 'proposalChanges', 'referenceChanges'], true)) {
-            return (new ChangeQueries($this->connection))->fetch($dataset, $args);
-        }
         if ($dataset === 'degreeSchedule') {
             return $this->schedule($args['day']);
         }

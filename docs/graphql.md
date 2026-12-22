@@ -186,5 +186,5 @@ or OAuth client registration are necessary.
 ## Expanded read-only parity (M0–M7)
 
 See [the parity implementation guide](graphql-parity-implementation.md) for
-catalogue, degree sessions, thesis requests, form templates, incremental
-synchronization and separately scoped document downloads.
+catalogue, degree sessions, thesis requests, form templates, and separately
+scoped document downloads. The experimental [incremental change feed](graphql-sync.md) has been withdrawn.

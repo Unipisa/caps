@@ -1,55 +1,29 @@
-# Incremental GraphQL acquisition
+# Incremental GraphQL acquisition (withdrawn)
 
-Enable record-level analytics and migrate CAPS. The migration installs transactional
-change tracking on the primary CAPS database; the configured analytics connection
-must see that same database and be allowed to SELECT revision metadata from
-`caps_change_sequence` and `caps_change_events`. A replica must be transactionally
-consistent; use the primary for synchronization if replica lag is possible.
+The experimental database-trigger change feed has been removed. The GraphQL
+fields `changeWatermark`, `proposalChanges`, and `referenceChanges` are
+no longer exposed, and the MCP adapter discovers only the remaining queries.
 
-1. Capture `{ changeWatermark }` before the full proposal and reference scan.
-2. Enumerate existing records by ID, storing the result locally.
-3. Poll with the captured cursor:
+The pending migration `20261223120000 CreateCapsChangeFeed` is now a no-op.
+A follow-up migration `20261223140000 RemoveCapsChangeFeed` removes only the
+experiment's explicitly named triggers/functions and the
+`caps_change_events` and `caps_change_sequence` tables, including on
+installations whose earlier migration failed partway through. No student
+records, proposals, forms, comments, opinions or other business tables are
+deleted. Previous change-feed cursors and event history are discarded.
 
-```graphql
-query Changes($after: String, $until: String) {
-  proposalChanges(after: $after, until: $until, limit: 100) {
-    rows { revision proposalId operation category changedAt }
-    nextCursor watermark hasMore
-  }
-}
-```
+As with other schema changes, stop writers and back up the database before
+upgrading. Existing triggers can be removed with the ordinary MySQL TRIGGER
+privilege and ledger tables with DROP privileges; no CREATE TRIGGER, SUPER
+privilege, server-wide configuration change or disabled binary logging is
+needed. If a database administrator created triggers with credentials that
+the CAPS migration account cannot remove, the administrator must remove
+those triggers first; the cleanup deliberately does not drop the ledger
+tables after a trigger removal error.
 
-For the first request omit until. Keep the returned watermark as until for
-subsequent pages in the same poll. Fetch UPSERT proposal IDs with `proposal(id)`
-or `proposals(ids:[...])`; DELETE means remove locally. Commit local data and
-the nextCursor atomically. Duplicate events are permitted. A missing upsert ID
-may have since been deleted, so process it as absent. After hasMore is false,
-poll again without until, starting from the last nextCursor.
-
-Also poll referenceChanges with its own cursor. It reports user, course,
-curriculum, degree, group, tag, form/template, document, session and defense
-events (entityId, resource, operation, category). Refresh dependent proposal
-snapshots or store references normalized and join locally. A membership change
-can affect both sides; refresh course/group/tag membership as needed after
-catalogue events. Child events identify the aggregate parent; parent deletions
-are tombstones. Foreign-key cascades from deleting a parent are represented by
-the parent delete; clients must remove its children. The feed is global, not
-filtered by proposal state, so transitions out of a filter are not lost.
-
-The change ledger begins at migration time; it does not reconstruct historical
-events. Sequence allocation is transactional, with one locked counter serializing
-writers until commit, which prevents a later commit from overtaking earlier
-uncommitted revisions. This introduces write contention and possible deadlocks
-under concurrent bulk writers, so test workload and retry failed transactions
-before production. Install triggers during a maintenance window, ensure trigger
-privileges and transactional tables (InnoDB for MySQL), and take the initial
-watermark only after the migration completes. Direct DML is tracked; administrative
-DDL/TRUNCATE, disabled triggers, restores or manual ledger edits require a fresh
-snapshot. Rotate the epoch when resetting the ledger. Do not manually prune events:
-retention/expired-cursor handling beyond an epoch reset is not implemented.
-No sensitive field values are recorded in events.
-
-SQLite trigger and pagination/rollback tests are included. Test the MySQL and
-PostgreSQL triggers and concurrent committing writers against the actual deployment
-before relying on the feed. Timestamp filters are convenient but not a replacement
-for this feed.
+Ordinary record queries and their ID pagination remain available. Clients
+can filter proposals on `modifiedSince`/`modifiedBefore` and other dates,
+but those filters are **not a complete synchronization mechanism**: they
+may miss changes to comments, opinions, associated catalogue data and
+deleted records. Use periodic full scans and ID reconciliation if completeness
+is required. A future incremental mechanism can be designed independently.

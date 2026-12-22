@@ -2,12 +2,12 @@
 
 This feature branch adds read-only discovery and acquisition APIs; no OAuth
 configuration or existing REST endpoint is changed. See the [parity contract](graphql-parity-contract.md)
-and [incremental protocol](graphql-sync.md).
+and [change-feed removal notes](graphql-sync.md).
 
 ## Enable on a test deployment
 
 Migrate the primary database using the ordinary CAPS migrations, including
-the change ledger and token scope migrations. Enable the existing GraphQL
+the token scope and retired change-feed cleanup migrations. Enable the existing GraphQL
 and analytics flags, configure the same DB credentials (or a separate
 SELECT-only account), and set CAPS_ANALYTICS_RECORDS_ENABLED=true.
 The API remains admin-only. Existing personal GraphQL credentials retain
@@ -105,9 +105,8 @@ Do not place tokens in URLs or give file tokens to a chatbot.
 
 - M0: reconcile against the user's local archive of 3,200+ plans.
 - M1–M6: verify fixtures and all real data variants on the test instance.
-- M2: validate migration, permissions, concurrent commits and cascade
-  behavior on MySQL and PostgreSQL. Monitor ledger growth; retention is not
-  automated. DDL/TRUNCATE/restores require snapshot reset.
+- M2: withdrawn; the trigger-based change feed and its ledger are removed.
+  Use regular full scans for complete reconciliation.
 - M7: verify real binary downloads on both production DB drivers and review
   privacy/operational requirements. File checksums, range requests and bulk
   downloads are not implemented.
