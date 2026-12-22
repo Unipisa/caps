@@ -41,7 +41,8 @@ final class RecordQueriesTest extends TestCase
             'CREATE TABLE thesis_defense_attachments (id INTEGER, thesis_defense_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, data BLOB)',
             'CREATE TABLE documents (id INTEGER, user_id INTEGER, owner_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             'CREATE TABLE attachments (id INTEGER, proposal_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
-            'CREATE TABLE form_templates (id INTEGER, name TEXT)',
+            'CREATE TABLE form_templates (id INTEGER, name TEXT, enabled BOOLEAN, require_approval BOOLEAN, notes TEXT, notify_emails TEXT, text TEXT, code TEXT)',
+            'CREATE TABLE form_auths (id INTEGER, form_id INTEGER, email TEXT, created TEXT, secret TEXT)',
             'CREATE TABLE forms (id INTEGER, user_id INTEGER, form_template_id INTEGER, state TEXT, modified TEXT, date_submitted TEXT, date_managed TEXT, data TEXT, template_text TEXT)',
             'CREATE TABLE form_attachments (id INTEGER, form_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             "INSERT INTO users VALUES (1,'student1','Alice Test','Alice','Test','123','alice@example.org',0,0,'secret-hash'),(2,'student2','Bob Test','Bob','Test','456','bob@example.org',0,0,'secret-hash')",
@@ -65,7 +66,8 @@ final class RecordQueriesTest extends TestCase
             "INSERT INTO thesis_defense_attachments VALUES (1,1,'thesis.pdf','application/pdf',NULL,'bytes')",
             "INSERT INTO documents VALUES (1,1,2,'career.pdf','application/pdf','2025-01-01','Prior career','private bytes'),(2,2,1,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
             "INSERT INTO attachments VALUES (1,1,2,'plan.pdf','application/pdf',NULL,'Comment','private bytes'),(2,3,2,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
-            "INSERT INTO form_templates VALUES (1,'Request')",
+            "INSERT INTO form_templates VALUES (1,'Request',0,1,'Notes','notify@example.org','Template definition','secret-code')",
+            "INSERT INTO form_auths VALUES (1,1,'review@example.org','2025-02-01','secret')",
             "INSERT INTO forms VALUES (1,1,1,'submitted',NULL,NULL,NULL,'{\"answer\":42}','Template'), (2,2,1,'draft',NULL,NULL,NULL,'{}','Template')",
             "INSERT INTO form_attachments VALUES (1,1,2,'support.pdf','application/pdf',NULL,NULL,'private bytes'), (2,2,2,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
         ] as $sql) {
@@ -223,6 +225,18 @@ final class RecordQueriesTest extends TestCase
         self::assertSame('Advisor', $session['thesisDefenses']['rows'][0]['advisors']['rows'][0]['name']);
         $schedule = $this->query('{ degreeSchedule(day:"2025-03-01") { room events { name type } } }');
         self::assertSame([['room'=>'Room A','events'=>[['name'=>'123','type'=>'LM']]]], $schedule['data']['degreeSchedule']);
+    }
+
+    public function testFormTemplatesAndRedactedOpinions(): void
+    {
+        $result = $this->query('{ forms(studentSearch:"Alice") { rows { id user { id } template { enabled text }
+            opinionRequests { rows { email } } } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        self::assertSame([['id'=>1,'user'=>['id'=>1],'template'=>['enabled'=>false,'text'=>'Template definition'],
+            'opinionRequests'=>['rows'=>[['email'=>'review@example.org']]]]], $result['data']['forms']['rows']);
+        self::assertArrayHasKey('errors', $this->query('{ formTemplate(id:1) { code } }'));
+        self::assertArrayHasKey('errors', $this->query('{ form(id:1) { opinionRequests { rows { secret } } } }'));
+        self::assertSame([1], array_column($this->service->fetch('users',['givenname'=>'Alice','admin'=>false])['rows'],'id'));
     }
 
 }
