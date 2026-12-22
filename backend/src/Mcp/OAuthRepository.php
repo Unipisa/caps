@@ -11,11 +11,13 @@ use League\OAuth2\Server\Entities\{AccessTokenEntityInterface, AuthCodeEntityInt
 use League\OAuth2\Server\Entities\Traits\{AccessTokenTrait, AuthCodeTrait, ClientTrait, EntityTrait, RefreshTokenTrait, ScopeTrait, TokenEntityTrait};
 use League\OAuth2\Server\Repositories\{AccessTokenRepositoryInterface, AuthCodeRepositoryInterface, ClientRepositoryInterface, RefreshTokenRepositoryInterface, ScopeRepositoryInterface};
 use League\OAuth2\Server\Exception\OAuthServerException;
+use Psr\Http\Message\ServerRequestInterface;
 
 final class OAuthRepository implements AccessTokenRepositoryInterface, AuthCodeRepositoryInterface,
     ClientRepositoryInterface, RefreshTokenRepositoryInterface, ScopeRepositoryInterface
 {
     public readonly Connection $db;
+    private ?string $assertionGrant = null;
 
     public function __construct(private readonly Configuration $config)
     {
@@ -36,11 +38,38 @@ final class OAuthRepository implements AccessTokenRepositoryInterface, AuthCodeR
         return $clientIdentifier === $this->config->clientId ? new RegisteredClient($this->config) : null;
     }
 
+    /**
+     * League supports confidential client secrets but not private_key_jwt.
+     * Authenticate the external assertion first, then use an ephemeral
+     * request-local credential for League's unchanged grant validation.
+     * The bridge value is never returned, stored, or accepted from HTTP.
+     */
+    public function authenticateTokenRequest(ServerRequestInterface $request): ServerRequestInterface
+    {
+        if (!$this->config->usesCimd()) {
+            return $request;
+        }
+        $this->assertionGrant = null;
+        (new ChatGptClientAssertion($this->config, $this->db))->authenticate($request);
+        $this->assertionGrant = bin2hex(random_bytes(32));
+        $params = $request->getParsedBody();
+        unset($params['client_assertion'], $params['client_assertion_type']);
+        $params['client_secret'] = $this->assertionGrant;
+        return $request->withParsedBody($params);
+    }
+
     public function validateClient(string $clientIdentifier, ?string $clientSecret, ?string $grantType): bool
     {
-        return $clientIdentifier === $this->config->clientId && $clientSecret !== null
-            && hash_equals($this->config->secretHash, hash('sha256', $clientSecret))
-            && in_array($grantType, ['authorization_code', 'refresh_token'], true);
+        if ($clientIdentifier !== $this->config->clientId || $clientSecret === null
+            || !in_array($grantType, ['authorization_code', 'refresh_token'], true)) {
+            return false;
+        }
+        if ($this->config->usesCimd()) {
+            $valid = $this->assertionGrant !== null && hash_equals($this->assertionGrant, $clientSecret);
+            $this->assertionGrant = null;
+            return $valid;
+        }
+        return hash_equals($this->config->secretHash, hash('sha256', $clientSecret));
     }
 
     public function getScopeEntityByIdentifier(string $identifier): ?ScopeEntityInterface

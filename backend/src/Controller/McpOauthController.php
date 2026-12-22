@@ -134,6 +134,7 @@ HTML;
                 return $this->error(400, 'invalid_request');
             }
             $repo = new OAuthRepository($config);
+            $request = $repo->authenticateTokenRequest($request);
             $server = OAuthService::authorization($config, $repo);
             return $repo->db->transactional(fn () => $server->respondToAccessTokenRequest($request, $this->response))
                 ->withHeader('Cache-Control', 'no-store')->withHeader('Pragma', 'no-cache');

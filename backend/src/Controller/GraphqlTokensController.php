@@ -107,6 +107,7 @@ final class GraphqlTokensController extends AppController
             'mcpEnabled' => McpConfiguration::enabled(),
             'mcpInfo' => $mcp === null ? null : [
                 'url' => $mcp->resource, 'clientId' => $mcp->clientId, 'redirectUri' => $mcp->redirectUri,
+                'cimd' => $mcp->usesCimd(),
             ],
             'tokens' => $tokens->find()
                 ->select(['id', 'label', 'scope', 'created', 'expires_at', 'revoked_at'])

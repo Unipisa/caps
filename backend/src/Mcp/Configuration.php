@@ -9,12 +9,16 @@ use RuntimeException;
 final class Configuration
 {
     public const SCOPE = 'mcp:read';
+    public const CHATGPT_CLIENT = 'https://chatgpt.com/oauth/client.json';
+    public const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+    public const CHATGPT_JWKS = 'https://chatgpt.com/oauth/jwks.json';
 
     public static function enabled(): bool
     {
         return GraphqlAccess::enabled() && getenv('CAPS_MCP_ENABLED') === 'true';
     }
 
+    public readonly string $mode;
     public readonly string $resource;
     public readonly string $issuer;
     public readonly string $clientId;
@@ -27,9 +31,10 @@ final class Configuration
     public function __construct()
     {
         $this->resource = (string)getenv('CAPS_MCP_URL');
-        $this->clientId = (string)getenv('CAPS_MCP_CLIENT_ID');
-        $this->secretHash = (string)getenv('CAPS_MCP_CLIENT_SECRET_SHA256');
-        $this->redirectUri = (string)getenv('CAPS_MCP_REDIRECT_URI');
+        $this->mode = getenv('CAPS_MCP_CLIENT_MODE') ?: 'static';
+        $this->clientId = $this->usesCimd() ? self::CHATGPT_CLIENT : (string)getenv('CAPS_MCP_CLIENT_ID');
+        $this->secretHash = $this->usesCimd() ? '' : (string)getenv('CAPS_MCP_CLIENT_SECRET_SHA256');
+        $this->redirectUri = $this->usesCimd() ? self::CHATGPT_REDIRECT : (string)getenv('CAPS_MCP_REDIRECT_URI');
         $this->privateKey = (string)getenv('CAPS_MCP_PRIVATE_KEY_FILE');
         $this->publicKey = (string)getenv('CAPS_MCP_PUBLIC_KEY_FILE');
         $key = base64_decode((string)getenv('CAPS_MCP_ENCRYPTION_KEY'), true);
@@ -37,8 +42,9 @@ final class Configuration
         if (!is_array($url) || ($url['scheme'] ?? '') !== 'https' || empty($url['host'])
             || ($url['path'] ?? '') !== '/mcp' || strlen($this->resource) > 255
             || array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($url))
-            || !preg_match('/\A[A-Za-z0-9._-]{1,100}\z/D', $this->clientId)
-            || !preg_match('/\A[a-f0-9]{64}\z/D', $this->secretHash)
+            || !in_array($this->mode, ['static', 'cimd'], true)
+            || (!$this->usesCimd() && (!preg_match('/\A[A-Za-z0-9._-]{1,100}\z/D', $this->clientId)
+                || !preg_match('/\A[a-f0-9]{64}\z/D', $this->secretHash)))
             || !filter_var($this->redirectUri, FILTER_VALIDATE_URL)
             || parse_url($this->redirectUri, PHP_URL_SCHEME) !== 'https'
             || parse_url($this->redirectUri, PHP_URL_FRAGMENT) !== null
@@ -49,6 +55,16 @@ final class Configuration
         }
         $this->issuer = substr($this->resource, 0, -4);
         $this->encryptionKey = $key;
+    }
+
+    public function usesCimd(): bool
+    {
+        return $this->mode === 'cimd';
+    }
+
+    public function tokenUrl(): string
+    {
+        return $this->issuer . '/oauth/token';
     }
 
     public function metadataUrl(): string
@@ -73,11 +89,13 @@ final class Configuration
             'issuer' => $this->issuer,
             'authorization_response_iss_parameter_supported' => true,
             'authorization_endpoint' => $this->issuer . '/oauth/authorize',
-            'token_endpoint' => $this->issuer . '/oauth/token',
+            'token_endpoint' => $this->tokenUrl(),
             'response_types_supported' => ['code'],
             'grant_types_supported' => ['authorization_code', 'refresh_token'],
             'code_challenge_methods_supported' => ['S256'],
-            'token_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post'],
+            'client_id_metadata_document_supported' => $this->usesCimd(),
+            'token_endpoint_auth_methods_supported' => $this->usesCimd() ? ['private_key_jwt'] : ['client_secret_basic', 'client_secret_post'],
+            ...($this->usesCimd() ? ['token_endpoint_auth_signing_alg_values_supported' => ['RS256']] : []),
             'scopes_supported' => $this->scopes(),
         ];
     }

@@ -131,13 +131,19 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
     <dl>
         <dt>URL MCP</dt><dd><code><?= h($mcpInfo['url']) ?></code></dd>
         <dt>OAuth client ID</dt><dd><code><?= h($mcpInfo['clientId']) ?></code></dd>
+        <dt>Autenticazione client</dt><dd><?= $mcpInfo['cimd'] ? 'CIMD (private_key_jwt)' : 'Client segreto statico' ?></dd>
         <dt>Redirect URI registrato</dt><dd><code><?= h($mcpInfo['redirectUri']) ?></code></dd>
     </dl>
     <ol>
         <li>In ChatGPT apri Plugins e aggiungi un server MCP personalizzato (oppure Impostazioni → App → Crea nella precedente interfaccia).</li>
-        <li>Crea un'app MCP indicando l'URL qui sopra e scegli OAuth, con il client ID indicato e il
-            client secret fornito dal gestore dell'istanza. Il redirect URI mostrato da ChatGPT deve
-            coincidere esattamente con quello registrato.</li>
+        <?php if ($mcpInfo['cimd']): ?>
+            <li>Indica l'URL MCP qui sopra e scegli OAuth con registrazione automatica CIMD, se richiesto.
+                Non inserire un client ID o client secret manuale: ChatGPT si autentica con una firma digitale.</li>
+        <?php else: ?>
+            <li>Indica l'URL MCP qui sopra e scegli OAuth con il client ID indicato e il client secret
+                fornito dal gestore dell'istanza.</li>
+        <?php endif; ?>
+        <li>Verifica che il redirect URI mostrato da ChatGPT coincida esattamente con quello indicato sopra.</li>
         <li>Accedi con il tuo account amministratore CAPS e autorizza l'accesso.</li>
         <li>In una chat seleziona l'app e chiedi di esplorare lo schema GraphQL o di eseguire un'analisi.</li>
     </ol>
@@ -152,7 +158,7 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
 <?php elseif ($mcpEnabled): ?>
     <p>MCP non configurato correttamente. Contatta il gestore dell'istanza.</p>
 <?php else: ?>
-    <p>MCP non abilitato su questa istanza. Il gestore può abilitarlo configurando il client OAuth statico.</p>
+    <p>MCP non abilitato su questa istanza. Il gestore può abilitarlo configurando CIMD per ChatGPT o un client OAuth statico.</p>
 <?php endif; ?>
 <p><a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/mcp.md" rel="noreferrer">Configurazione del server MCP</a></p>
 <?= $this->element('card-end') ?>
