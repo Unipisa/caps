@@ -66,7 +66,7 @@ Do not grant SELECT on attachment data, passwords, sharing secrets, or token
 tables. See [GraphQL record-level queries](graphql.md#individual-records-administrator-only-opt-in).
 
 For the expanded M1–M6 record schema, the grants above are only the baseline.
-The following additional column grants cover the new fixed projections and feed:
+The following additional column grants cover the new fixed projections:
 
 ```sql
 GRANT SELECT (years,enabled,default_group_id,enable_sharing,approval_confirmation,submission_confirmation,rejection_confirmation,attachment_confirmation,approval_message,submission_message,rejection_message,free_choice_message,note_label,note_default,thesis_session_notes) ON caps.degrees TO 'caps_analytics'@'%';
@@ -87,13 +87,10 @@ GRANT SELECT (id,type,name,start_date,created,modified,instructions,ask_bachelor
 GRANT SELECT (id,user_id,degree_session_id,source_form_id,phone,enrollment_year,bachelor_university,bachelor_degree,title,proposed_second_examiners,public,state,scheduled_at,venue,submitted_at,managed_at,created,modified) ON caps.thesis_defenses TO 'caps_analytics'@'%';
 GRANT SELECT (id,thesis_defense_id,name,email) ON caps.thesis_defense_advisors TO 'caps_analytics'@'%';
 GRANT SELECT (id,thesis_defense_id,filename,mimetype,created) ON caps.thesis_defense_attachments TO 'caps_analytics'@'%';
-GRANT SELECT (id,revision,epoch) ON caps.caps_change_sequence TO 'caps_analytics'@'%';
-GRANT SELECT (revision,resource,entity_id,operation,category,changed_at) ON caps.caps_change_events TO 'caps_analytics'@'%';
 ```
 
 For PostgreSQL replace the backticks around groups with double quotes, as well
 as the schema and recipient as described above. Verify grants on the target
-engine. The primary migration identity (not the analytics user) must be able to
-create change-feed triggers. The optional file endpoint uses the primary
+engine. The experimental change feed has been withdrawn; see [cleanup notes](graphql-sync.md). The optional file endpoint uses the primary
 connection and separate file-only tokens; no BLOB grants are needed on the
 analytics connection.
