@@ -43,3 +43,24 @@ ALTER ROLE caps_analytics SET statement_timeout = '5s';
 For an existing PostgreSQL account, skip CREATE ROLE and apply the new column grants. Check inherited and PUBLIC privileges, ensuring the account cannot modify any table or read other sensitive columns. Default transaction read-only is defense in depth, not a substitute for grants.
 
 The connection is lazy and disabled unless explicitly enabled. The first fixed query uses internal user IDs only for distinct counts and never returns them; it suppresses groups below five distinct students and bounds output, but broader privacy controls are required before exposure. Personal GraphQL tokens and an optional bootstrap bearer are supported; MCP OAuth remains planned. When using a dedicated account, verify its permissions, including rejected writes and reads of sensitive tables, on each target engine before exposing data. Future GraphQL mutations require explicit resolver authorization and token scopes; they are not enabled by reusing the main database login.
+
+## Optional record-level queries
+
+Enabling `CAPS_ANALYTICS_RECORDS_ENABLED=true` adds identifiable record and
+form content access to the authorized GraphQL/MCP schema. If using a restricted
+account, additionally grant SELECT on these columns (MySQL example; use
+`public.` instead of `caps.` and `TO caps_analytics` for PostgreSQL):
+
+```sql
+GRANT SELECT (id,user_id,curriculum_id,state,modified,submitted_date,approved_date,note) ON caps.proposals TO 'caps_analytics'@'%';
+GRANT SELECT (id,username,name,givenname,surname,number,email,admin,supervisor) ON caps.users TO 'caps_analytics'@'%';
+GRANT SELECT (id,proposal_id,exam_id,credits,chosen_year,compulsory_group_id,compulsory_exam_id,free_choice_exam_id) ON caps.chosen_exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,proposal_id,name,credits,chosen_year) ON caps.chosen_free_choice_exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,proposal_id,user_id,filename,mimetype,created,comment) ON caps.attachments TO 'caps_analytics'@'%';
+GRANT SELECT (id,user_id,form_template_id,state,modified,date_submitted,date_managed,data,template_text) ON caps.forms TO 'caps_analytics'@'%';
+GRANT SELECT (id,name) ON caps.form_templates TO 'caps_analytics'@'%';
+GRANT SELECT (id,form_id,user_id,filename,mimetype,created,comment) ON caps.form_attachments TO 'caps_analytics'@'%';
+```
+
+Do not grant SELECT on attachment data, passwords, sharing secrets, or token
+tables. See [GraphQL record-level queries](graphql.md#individual-records-administrator-only-opt-in).
