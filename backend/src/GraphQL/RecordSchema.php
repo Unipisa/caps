@@ -44,7 +44,10 @@ final class RecordSchema
             'modifiedSince' => Type::string(), 'modifiedBefore' => Type::string(),
             'submittedSince' => Type::string(), 'submittedBefore' => Type::string(),
         ];
-        $formFilters = ['userId' => Type::int(), 'templateId' => Type::int(), 'state' => Type::string(), 'search' => Type::string()];
+        $formFilters = ['userId' => Type::int(), 'templateId' => Type::int(), 'state' => Type::string(), 'search' => Type::string(),
+            'studentSearch' => Type::string(), 'submittedSince' => Type::string(), 'submittedBefore' => Type::string(),
+            'modifiedSince' => Type::string(), 'modifiedBefore' => Type::string(),
+            'managedSince' => Type::string(), 'managedBefore' => Type::string()];
         $userSummary = new ObjectType(['name' => 'UserSummary', 'fields' =>
             self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])]);
         $degreeDetail = $curriculumDetail = $courseDetail = $groupDetail = null;
@@ -207,10 +210,22 @@ final class RecordSchema
             ['name' => Type::string(), 'time' => Type::string(), 'scheduledAt' => Type::string(), 'type' => Type::string()]]);
         $scheduleRoom = new ObjectType(['name' => 'DegreeScheduleRoom', 'fields' =>
             ['room' => Type::string(), 'events' => Type::listOf($scheduleEvent)]]);
+        $formTemplate = new ObjectType(['name' => 'FormTemplate', 'fields' =>
+            self::columns(['id'], ['name','notes','notifyEmails'], ['enabled','requireApproval']) + [
+                'text' => ['type' => Type::string(), 'description' => 'Template text (not executable code), max 32 KiB.',
+                    'resolve' => static fn ($row) => $read('templateDefinition', ['id' => (int)$row['id']])],
+            ]]);
+        $templatePage = self::page($formTemplate);
+        $formOpinion = new ObjectType(['name' => 'FormOpinionRequest', 'fields' =>
+            self::columns(['id','formId'], ['email','created'])]);
+        $formOpinionPage = self::page($formOpinion);
         $form = new ObjectType(['name' => 'Form', 'fields' =>
             self::columns(['id', 'userId', 'formTemplateId'],
                 ['templateName', 'state', 'modified', 'dateSubmitted', 'dateManaged'])
             + [
+                'user' => self::reference($userSummary, 'user', 'user_id', $batch),
+                'template' => self::reference($formTemplate, 'formTemplate', 'form_template_id', $batch),
+                'opinionRequests' => self::child($formOpinionPage, 'formOpinionRequests', 'formId', $cursor, $batch),
                 'thesisDefenses' => self::child($defensePage, 'thesisDefenses', 'sourceFormId', $cursor, $batch),
                 'attachments' => self::child($faPage, 'formAttachments', 'formId', $attachmentCursor, $batch),
                 'dataJson' => [
@@ -278,11 +293,17 @@ final class RecordSchema
                 'credits' => Type::int()] + $catalogueCursor, 'Alias for courses.'],
             'proposal' => [$proposal, ['id' => Type::nonNull(Type::int())], 'Study plan proposal by ID.'],
             'proposals' => [$proposalPage, $proposalFilters + $cursor, 'Individual study plan proposals ordered by ID.'],
+            'formTemplate' => [$formTemplate, ['id' => Type::nonNull(Type::int())], 'Form template by ID.'],
+            'formTemplates' => [$templatePage, ['enabled' => Type::boolean(), 'requireApproval' => Type::boolean(),
+                'search' => Type::string()] + $cursor, 'All form templates including disabled.'],
+            'formOpinionRequests' => [$formOpinionPage, ['formId' => Type::nonNull(Type::int())] + $cursor, 'Form opinion requests without secrets.'],
             'form' => [$form, ['id' => Type::nonNull(Type::int())], 'Form submission by ID.'],
             'forms' => [$formPage, $formFilters + $cursor, 'Form submissions ordered by ID.'],
             'user' => [$user, ['id' => Type::nonNull(Type::int())], 'User profile and their own proposals and forms.'],
             'users' => [self::page($user), ['username' => Type::string(), 'number' => Type::string(),
-                'search' => Type::string()] + $cursor, 'User profiles; search name, username, number or email.'],
+                'search' => Type::string(), 'name' => Type::string(), 'givenname' => Type::string(),
+                'surname' => Type::string(), 'email' => Type::string(), 'admin' => Type::boolean(),
+                'supervisor' => Type::boolean()] + $cursor, 'User profiles; search name, username, number or email.'],
             'opinionRequests' => [$opinionPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Requests for opinions (not completed opinions), without access secrets.'],
             'degreeSession' => [$sessionDetail, ['id' => Type::nonNull(Type::int())], 'Degree session by ID.'],
             'degreeSessions' => [$sessionPage, ['type' => $sessionType, 'search' => Type::string(),

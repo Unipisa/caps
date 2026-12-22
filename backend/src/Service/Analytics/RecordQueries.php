@@ -44,16 +44,16 @@ final class RecordQueries
                 '_batchKey' => $args['key'], '_batchIds' => $args['ids'],
             ]);
         }
-        if ($dataset === 'formData' || $dataset === 'formTemplateText') {
+        if ($dataset === 'formData' || $dataset === 'formTemplateText' || $dataset === 'templateDefinition') {
             return $this->formText($dataset, $args['id']);
         }
 
         $groupsTable = $this->connection->getDriver() instanceof Mysql ? '`groups`' : '"groups"';
-        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment', 'degreeSession', 'thesisDefense', 'thesisAttachment'], true);
+        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment', 'degreeSession', 'thesisDefense', 'thesisAttachment', 'formTemplate'], true);
         $dataset = match ($dataset) {
             'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
             'courseRecord' => 'courseRecords', 'curriculumRecord' => 'curriculumRecords',
-            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', 'document' => 'documents', 'proposalAttachment' => 'proposalAttachments', 'formAttachment' => 'formAttachments', 'degreeSession' => 'degreeSessions', 'thesisDefense' => 'thesisDefenses', 'thesisAttachment' => 'thesisAttachments', default => $dataset,
+            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', 'document' => 'documents', 'proposalAttachment' => 'proposalAttachments', 'formAttachment' => 'formAttachments', 'degreeSession' => 'degreeSessions', 'thesisDefense' => 'thesisDefenses', 'thesisAttachment' => 'thesisAttachments', 'formTemplate' => 'formTemplates', default => $dataset,
         };
         [$sql, $filters, $searchColumns] = match ($dataset) {
             'proposals' => [
@@ -118,6 +118,14 @@ final class RecordQueries
                 'SELECT t.id, t.name, te.exam_id FROM tags t JOIN tags_exams te ON t.id = te.tag_id',
                 ['id' => 't.id', 'examId' => 'te.exam_id'], ['t.name'],
             ],
+            'formTemplates' => [
+                'SELECT t.id, t.name, t.enabled, t.require_approval, SUBSTR(t.notes,1,4096) AS notes, t.notify_emails FROM form_templates t',
+                ['id' => 't.id', 'enabled' => 't.enabled', 'requireApproval' => 't.require_approval'], ['t.name'],
+            ],
+            'formOpinionRequests' => [
+                'SELECT a.id, a.form_id, a.email, a.created FROM form_auths a',
+                ['id' => 'a.id', 'formId' => 'a.form_id'], [],
+            ],
             'forms' => [
                 'SELECT f.id, f.user_id, f.form_template_id, f.state, f.modified, f.date_submitted, f.date_managed, '
                 . 't.name AS template_name FROM forms f LEFT JOIN form_templates t ON f.form_template_id = t.id',
@@ -126,7 +134,7 @@ final class RecordQueries
             ],
             'users' => [
                 'SELECT u.id, u.username, u.name, u.givenname, u.surname, u.number, u.email, u.admin, u.supervisor FROM users u',
-                ['id' => 'u.id', 'username' => 'u.username', 'number' => 'u.number'],
+                ['id' => 'u.id', 'username' => 'u.username', 'number' => 'u.number', 'admin' => 'u.admin', 'supervisor' => 'u.supervisor'],
                 ['u.name', 'u.username', 'u.number', 'u.email', 'u.givenname', 'u.surname'],
             ],
             'degreeSessions' => [
@@ -190,7 +198,7 @@ final class RecordQueries
             'courseTags', 'courseGroups' => 'examId',
             'groupCourses' => 'groupId',
             'compulsoryExams', 'compulsoryGroups', 'freeChoiceExams' => 'curriculumId',
-            'thesisAttachments', 'thesisAdvisors' => 'thesisDefenseId', 'formAttachments' => 'formId', default => null,
+            'thesisAttachments', 'thesisAdvisors' => 'thesisDefenseId', 'formAttachments', 'formOpinionRequests' => 'formId', default => null,
         };
         $batchKey = $args['_batchKey'] ?? null;
         $batchIds = $args['_batchIds'] ?? null;
@@ -262,13 +270,44 @@ final class RecordQueries
                 $conditions[] = $condition;
             }
         }
+        $additionalSearch = match ($dataset) {
+            'forms' => [
+                'studentSearch' => ['u.name', 'u.givenname', 'u.surname', 'u.number'],
+            ],
+            'users' => ['givenname' => ['u.givenname'], 'surname' => ['u.surname'], 'email' => ['u.email'], 'name' => ['u.name']],
+            default => [],
+        };
+        foreach ($additionalSearch as $key => $columns) {
+            if (!isset($args[$key])) {
+                continue;
+            }
+            $value = trim($args[$key]);
+            if ($value === '' || strlen($value) > 100) {
+                throw new InvalidArgumentException('Search must contain 1 to 100 bytes.');
+            }
+            $pattern = '%' . strtr(mb_strtolower($value), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+            $parts = [];
+            foreach ($columns as $i => $column) {
+                $param = $key . $i;
+                $parts[] = "LOWER($column) LIKE :$param ESCAPE '!'";
+                $params[$param] = $pattern;
+                $types[$param] = 'string';
+            }
+            $part = '(' . implode(' OR ', $parts) . ')';
+            $conditions[] = $dataset === 'forms'
+                ? "EXISTS (SELECT 1 FROM users u WHERE u.id = f.user_id AND $part)" : $part;
+        }
         $dateFilters = $dataset === 'proposals' ? [
             'modifiedSince' => ['p.modified', '>='], 'modifiedBefore' => ['p.modified', '<'],
             'submittedSince' => ['p.submitted_date', '>='], 'submittedBefore' => ['p.submitted_date', '<'],
         ] : (in_array($dataset, ['documents', 'proposalAttachments', 'formAttachments'], true) ? [
             'createdSince' => ['a.created', '>='], 'createdBefore' => ['a.created', '<'],
         ] : []);
-        if ($dataset === 'degreeSessions') {
+        if ($dataset === 'forms') {
+            $dateFilters = ['submittedSince' => ['f.date_submitted', '>='], 'submittedBefore' => ['f.date_submitted', '<'],
+                'modifiedSince' => ['f.modified', '>='], 'modifiedBefore' => ['f.modified', '<'],
+                'managedSince' => ['f.date_managed', '>='], 'managedBefore' => ['f.date_managed', '<']];
+        } elseif ($dataset === 'degreeSessions') {
             $dateFilters = ['startSince' => ['s.start_date', '>='], 'startBefore' => ['s.start_date', '<']];
         } elseif ($dataset === 'thesisDefenses') {
             $dateFilters = ['scheduledSince' => ['td.scheduled_at', '>='], 'scheduledBefore' => ['td.scheduled_at', '<'],
@@ -406,11 +445,11 @@ final class RecordQueries
         }
         $expression = $dataset === 'formData'
             ? ($this->connection->getDriver() instanceof Mysql ? 'CAST(data AS CHAR)' : 'CAST(data AS TEXT)')
-            : 'template_text';
+            : ($dataset === 'templateDefinition' ? 'text' : 'template_text');
         // Refuse rather than silently truncate JSON or a template. Avoid loading large values into PHP.
         $row = $this->connection->execute(
             "SELECT CASE WHEN LENGTH($expression) <= 32768 THEN $expression ELSE NULL END AS content "
-            . 'FROM forms WHERE id = :id', ['id' => $id], ['id' => 'integer']
+            . ($dataset === 'templateDefinition' ? 'FROM form_templates WHERE id = :id' : 'FROM forms WHERE id = :id'), ['id' => $id], ['id' => 'integer']
         )->fetch('assoc');
         if (!$row) {
             return null;
