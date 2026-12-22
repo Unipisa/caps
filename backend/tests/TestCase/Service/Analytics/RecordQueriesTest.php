@@ -21,13 +21,18 @@ final class RecordQueriesTest extends TestCase
         $this->connection = new Connection(['driver' => Sqlite::class, 'database' => ':memory:']);
         foreach ([
             'CREATE TABLE users (id INTEGER, username TEXT, name TEXT, givenname TEXT, surname TEXT, number TEXT, email TEXT, admin BOOLEAN, supervisor BOOLEAN, password TEXT)',
-            'CREATE TABLE degrees (id INTEGER, name TEXT, academic_year INTEGER)',
-            'CREATE TABLE curricula (id INTEGER, name TEXT, degree_id INTEGER)',
+            'CREATE TABLE degrees (id INTEGER, name TEXT, academic_year INTEGER, years INTEGER, enabled BOOLEAN, default_group_id INTEGER, enable_sharing INTEGER, approval_confirmation BOOLEAN, submission_confirmation BOOLEAN, rejection_confirmation BOOLEAN, attachment_confirmation BOOLEAN, approval_message TEXT, submission_message TEXT, rejection_message TEXT, free_choice_message TEXT, note_label TEXT, note_default TEXT, thesis_session_notes TEXT)',
+            'CREATE TABLE curricula (id INTEGER, name TEXT, degree_id INTEGER, credits_per_year TEXT, notes TEXT)',
             'CREATE TABLE proposals (id INTEGER, user_id INTEGER, curriculum_id INTEGER, state TEXT, modified TEXT, submitted_date TEXT, approved_date TEXT, note TEXT)',
-            'CREATE TABLE exams (id INTEGER, name TEXT, code TEXT, sector TEXT, credits INTEGER)',
+            'CREATE TABLE exams (id INTEGER, name TEXT, code TEXT, sector TEXT, credits INTEGER, notes TEXT)',
             'CREATE TABLE proposal_auths (id INTEGER, proposal_id INTEGER, email TEXT, created TEXT, secret TEXT)',
             'CREATE TABLE tags (id INTEGER, name TEXT)',
             'CREATE TABLE tags_exams (tag_id INTEGER, exam_id INTEGER)',
+            'CREATE TABLE "groups" (id INTEGER, name TEXT, degree_id INTEGER)',
+            'CREATE TABLE exams_groups (id INTEGER, exam_id INTEGER, group_id INTEGER)',
+            'CREATE TABLE compulsory_exams (id INTEGER, curriculum_id INTEGER, exam_id INTEGER, year INTEGER, position INTEGER)',
+            'CREATE TABLE compulsory_groups (id INTEGER, curriculum_id INTEGER, group_id INTEGER, year INTEGER, position INTEGER)',
+            'CREATE TABLE free_choice_exams (id INTEGER, curriculum_id INTEGER, group_id INTEGER, year INTEGER, position INTEGER)',
             'CREATE TABLE chosen_exams (id INTEGER, proposal_id INTEGER, exam_id INTEGER, credits INTEGER, chosen_year INTEGER, compulsory_group_id INTEGER, compulsory_exam_id INTEGER, free_choice_exam_id INTEGER)',
             'CREATE TABLE chosen_free_choice_exams (id INTEGER, proposal_id INTEGER, name TEXT, credits INTEGER, chosen_year INTEGER)',
             'CREATE TABLE attachments (id INTEGER, proposal_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
@@ -35,13 +40,18 @@ final class RecordQueriesTest extends TestCase
             'CREATE TABLE forms (id INTEGER, user_id INTEGER, form_template_id INTEGER, state TEXT, modified TEXT, date_submitted TEXT, date_managed TEXT, data TEXT, template_text TEXT)',
             'CREATE TABLE form_attachments (id INTEGER, form_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             "INSERT INTO users VALUES (1,'student1','Alice Test','Alice','Test','123','alice@example.org',0,0,'secret-hash'),(2,'student2','Bob Test','Bob','Test','456','bob@example.org',0,0,'secret-hash')",
-            "INSERT INTO degrees VALUES (1,'Mathematics',2025)",
-            "INSERT INTO curricula VALUES (1,'Pure',1)",
+            "INSERT INTO degrees (id,name,academic_year) VALUES (1,'Mathematics',2025)",
+            "INSERT INTO curricula (id,name,degree_id) VALUES (1,'Pure',1)",
             "INSERT INTO proposals VALUES (1,1,1,'approved','2025-01-01',NULL,NULL,'Note'), (2,1,1,'draft','2025-01-02',NULL,NULL,NULL), (3,2,1,'approved','2025-01-03',NULL,NULL,NULL)",
             "INSERT INTO proposal_auths VALUES (1,1,'review@example.org','2025-01-03','secret-value')",
             "INSERT INTO tags VALUES (1,'tag-one')",
             "INSERT INTO tags_exams VALUES (1,1)",
-            "INSERT INTO exams VALUES (1,'Analysis','MAT1','MAT/05',9)",
+            "INSERT INTO exams (id,name,code,sector,credits) VALUES (1,'Analysis','MAT1','MAT/05',9)",
+            "INSERT INTO \"groups\" VALUES (1,'Core',1)",
+            "INSERT INTO exams_groups VALUES (1,1,1)",
+            "INSERT INTO compulsory_exams VALUES (1,1,1,1,1)",
+            "INSERT INTO compulsory_groups VALUES (1,1,1,2,1)",
+            "INSERT INTO free_choice_exams VALUES (1,1,1,2,2)",
             "INSERT INTO chosen_exams VALUES (1,1,1,9,2,NULL,NULL,NULL), (2,3,1,6,1,NULL,NULL,NULL)",
             "INSERT INTO chosen_free_choice_exams VALUES (1,1,'External course',3,2)",
             "INSERT INTO attachments VALUES (1,1,2,'plan.pdf','application/pdf',NULL,'Comment','private bytes'),(2,3,2,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
@@ -165,6 +175,20 @@ final class RecordQueriesTest extends TestCase
         self::assertArrayHasKey('errors', $this->query('{ proposal(id:1) { auths { rows { secret } } } }'));
         self::assertSame([1,3], array_column($this->service->fetch('proposals', ['examSearch' => 'Analysis'])['rows'], 'id'));
         self::assertSame([1], array_column($this->service->fetch('proposals', ['freeExamSearch' => 'External'])['rows'], 'id'));
+    }
+
+    public function testEducationalConfiguration(): void
+    {
+        $result = $this->query('{ degrees { rows { id name curricula { rows {
+            creditsPerYear compulsoryExams { rows { year exam { code } } }
+            compulsoryGroups { rows { group { name exams { rows { code } } } } }
+            freeChoiceExams { rows { position group { id } } }
+        } } } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        $curriculum = $result['data']['degrees']['rows'][0]['curricula']['rows'][0];
+        self::assertSame('MAT1', $curriculum['compulsoryExams']['rows'][0]['exam']['code']);
+        self::assertSame('Core', $curriculum['compulsoryGroups']['rows'][0]['group']['name']);
+        self::assertSame(2, $curriculum['freeChoiceExams']['rows'][0]['position']);
     }
 
 }

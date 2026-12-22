@@ -45,11 +45,12 @@ final class RecordQueries
             return $this->formText($dataset, $args['id']);
         }
 
-        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord'], true);
+        $groupsTable = $this->connection->getDriver() instanceof Mysql ? '`groups`' : '"groups"';
+        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam'], true);
         $dataset = match ($dataset) {
             'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
             'courseRecord' => 'courseRecords', 'curriculumRecord' => 'curriculumRecords',
-            'degreeRecord' => 'degreeRecords', default => $dataset,
+            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', default => $dataset,
         };
         [$sql, $filters, $searchColumns] = match ($dataset) {
             'proposals' => [
@@ -63,16 +64,48 @@ final class RecordQueries
                 [],
             ],
             'courseRecords' => [
-                'SELECT e.id, e.code, e.name, e.sector, e.credits FROM exams e',
-                ['id' => 'e.id', 'sector' => 'e.sector'], ['e.name', 'e.code'],
+                'SELECT e.id, e.code, e.name, e.sector, e.credits, SUBSTR(e.notes,1,4096) AS notes FROM exams e',
+                ['id' => 'e.id', 'sector' => 'e.sector', 'credits' => 'e.credits', 'code' => 'e.code'], ['e.name', 'e.code'],
             ],
             'curriculumRecords' => [
-                'SELECT c.id, c.name, c.degree_id, d.name AS degree_name, d.academic_year FROM curricula c LEFT JOIN degrees d ON c.degree_id = d.id',
+                'SELECT c.id, c.name, c.degree_id, d.name AS degree_name, d.academic_year, c.credits_per_year, SUBSTR(c.notes,1,4096) AS notes '
+                . 'FROM curricula c LEFT JOIN degrees d ON c.degree_id = d.id',
                 ['id' => 'c.id', 'degreeId' => 'c.degree_id', 'academicYear' => 'd.academic_year'], ['c.name'],
             ],
             'degreeRecords' => [
-                'SELECT d.id, d.name, d.academic_year FROM degrees d',
-                ['id' => 'd.id', 'academicYear' => 'd.academic_year'], ['d.name'],
+                'SELECT d.id, d.name, d.academic_year, d.years, d.enabled, d.default_group_id, d.enable_sharing, '
+                . 'd.approval_confirmation, d.submission_confirmation, d.rejection_confirmation, d.attachment_confirmation, '
+                . 'SUBSTR(d.approval_message,1,4096) AS approval_message, SUBSTR(d.submission_message,1,4096) AS submission_message, '
+                . 'SUBSTR(d.rejection_message,1,4096) AS rejection_message, SUBSTR(d.free_choice_message,1,4096) AS free_choice_message, '
+                . 'SUBSTR(d.note_label,1,4096) AS note_label, SUBSTR(d.note_default,1,4096) AS note_default, '
+                . 'SUBSTR(d.thesis_session_notes,1,4096) AS thesis_session_notes FROM degrees d',
+                ['id' => 'd.id', 'academicYear' => 'd.academic_year', 'years' => 'd.years', 'enabled' => 'd.enabled'], ['d.name'],
+            ],
+            'groups' => [
+                'SELECT g.id, g.name, g.degree_id, d.name AS degree_name, d.academic_year FROM ' . $groupsTable
+                . ' g LEFT JOIN degrees d ON g.degree_id = d.id',
+                ['id' => 'g.id', 'degreeId' => 'g.degree_id', 'academicYear' => 'd.academic_year'], ['g.name'],
+            ],
+            'groupCourses' => [
+                'SELECT e.id, e.name, e.code, e.sector, e.credits, SUBSTR(e.notes,1,4096) AS notes, eg.group_id '
+                . 'FROM exams e JOIN exams_groups eg ON e.id = eg.exam_id',
+                ['id' => 'e.id', 'groupId' => 'eg.group_id'], ['e.name', 'e.code'],
+            ],
+            'courseGroups' => [
+                'SELECT g.id, g.name, g.degree_id, eg.exam_id FROM ' . $groupsTable . ' g JOIN exams_groups eg ON g.id = eg.group_id',
+                ['id' => 'g.id', 'examId' => 'eg.exam_id'], ['g.name'],
+            ],
+            'compulsoryExams' => [
+                'SELECT ce.id, ce.curriculum_id, ce.exam_id, ce.year, ce.position FROM compulsory_exams ce',
+                ['id' => 'ce.id', 'curriculumId' => 'ce.curriculum_id'], [],
+            ],
+            'compulsoryGroups' => [
+                'SELECT cg.id, cg.curriculum_id, cg.group_id, cg.year, cg.position FROM compulsory_groups cg',
+                ['id' => 'cg.id', 'curriculumId' => 'cg.curriculum_id'], [],
+            ],
+            'freeChoiceExams' => [
+                'SELECT fe.id, fe.curriculum_id, fe.group_id, fe.year, fe.position FROM free_choice_exams fe',
+                ['id' => 'fe.id', 'curriculumId' => 'fe.curriculum_id'], [],
             ],
             'opinionRequests' => [
                 'SELECT a.id, a.proposal_id, a.email, a.created FROM proposal_auths a',
@@ -121,17 +154,19 @@ final class RecordQueries
         // Child datasets always require a parent; never permit an unscoped attachment fetch.
         $parent = match ($dataset) {
             'proposalAttachments', 'chosenExams', 'chosenFreeChoiceExams', 'opinionRequests' => 'proposalId',
-            'courseTags' => 'examId',
+            'courseTags', 'courseGroups' => 'examId',
+            'groupCourses' => 'groupId',
+            'compulsoryExams', 'compulsoryGroups', 'freeChoiceExams' => 'curriculumId',
             'formAttachments' => 'formId', default => null,
         };
         $batchKey = $args['_batchKey'] ?? null;
         $batchIds = $args['_batchIds'] ?? null;
         if ($batchKey !== null && (!isset($filters[$batchKey]) || !is_array($batchIds)
             || count($batchIds) < 1 || count($batchIds) > 100
-            || ($parent !== null && $batchKey !== $parent))) {
+            || ($parent !== null && $batchKey !== $parent && !($single && $batchKey === 'id')))) {
             throw new InvalidArgumentException('Invalid batch.');
         }
-        if (($parent !== null && !isset($args[$parent]) && $batchKey !== $parent)
+        if (($parent !== null && !$single && !isset($args[$parent]) && $batchKey !== $parent)
             || ($single && !isset($args['id']) && $batchKey !== 'id')) {
             throw new InvalidArgumentException('A record ID is required.');
         }
@@ -144,7 +179,7 @@ final class RecordQueries
                 continue;
             }
             $value = $args[$key];
-            if (is_int($value) && ($value < 1 || ($key === 'academicYear' && ($value < 1900 || $value > 9999)))) {
+            if (is_int($value) && (($key === 'credits' ? $value < 0 : $value < 1) || ($key === 'academicYear' && ($value < 1900 || $value > 9999)))) {
                 throw new InvalidArgumentException('Invalid ID or academic year.');
             }
             if (is_string($value) && (trim($value) === '' || strlen($value) > 255)) {
