@@ -104,7 +104,11 @@ final class RecordSchema
             ['id', 'userId'],
             ['filename', 'mimetype', 'created', 'comment'],
             ['commentTruncated'],
-        ) + ['author' => self::reference($userSummary, 'user', 'user_id', $batch)];
+        ) + [
+            'author' => self::reference($userSummary, 'user', 'user_id', $batch),
+            'hasFilename' => ['type' => Type::nonNull(Type::boolean()), 'description' => 'Whether a file name is present; contents are not read.',
+                'resolve' => static fn ($row) => isset($row['filename']) && $row['filename'] !== ''],
+        ];
         $proposalAttachment = new ObjectType(['name' => 'ProposalAttachment', 'fields' =>
             $attachmentFields + self::columns(['proposalId']) + [
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
@@ -117,6 +121,17 @@ final class RecordSchema
                     'description' => 'CAPS browser download path; requires a separate authorized CAPS session.',
                     'resolve' => static fn (array $row) => '/form-attachments/view/' . (int)$row['id']],
             ]]);
+        $document = new ObjectType(['name' => 'StudentDocument', 'fields' =>
+            self::columns(['id','userId','ownerId'], ['filename','mimetype','comment','created'], ['commentTruncated']) + [
+                'student' => self::reference($userSummary, 'user', 'user_id', $batch),
+                'owner' => self::reference($userSummary, 'user', 'owner_id', $batch),
+                'downloadPath' => ['type' => Type::nonNull(Type::string()),
+                    'resolve' => static fn ($row) => '/documents/view/' . (int)$row['id']],
+            ]]);
+        $documentPage = self::page($document);
+        $documentFilters = ['userId' => Type::int(), 'ownerId' => Type::int(), 'search' => Type::string(),
+            'createdSince' => Type::string(), 'createdBefore' => Type::string()];
+        $attachmentCursor = ['createdSince' => Type::string(), 'createdBefore' => Type::string()] + $cursor;
         $chosenExam = new ObjectType(['name' => 'ChosenExam', 'fields' => self::columns(
             ['id', 'proposalId', 'examId', 'credits', 'chosenYear', 'compulsoryGroupId', 'compulsoryExamId', 'freeChoiceExamId'],
             ['name', 'code', 'sector']
@@ -143,7 +158,7 @@ final class RecordSchema
                 'auths' => self::child($opinionPage, 'opinionRequests', 'proposalId', $cursor, $batch),
             ]
             + [
-                'attachments' => self::child($paPage, 'proposalAttachments', 'proposalId', $cursor, $batch),
+                'attachments' => self::child($paPage, 'proposalAttachments', 'proposalId', $attachmentCursor, $batch),
                 'chosenExams' => self::child($examPage, 'chosenExams', 'proposalId', $cursor, $batch),
                 'chosenFreeChoiceExams' => self::child($freePage, 'chosenFreeChoiceExams', 'proposalId', $cursor, $batch),
             ]]);
@@ -152,7 +167,7 @@ final class RecordSchema
             self::columns(['id', 'userId', 'formTemplateId'],
                 ['templateName', 'state', 'modified', 'dateSubmitted', 'dateManaged'])
             + [
-                'attachments' => self::child($faPage, 'formAttachments', 'formId', $cursor, $batch),
+                'attachments' => self::child($faPage, 'formAttachments', 'formId', $attachmentCursor, $batch),
                 'dataJson' => [
                     'type' => Type::string(),
                     'description' => 'Submitted form values as the stored JSON string; maximum 32 KiB.',
@@ -168,6 +183,8 @@ final class RecordSchema
         $user = new ObjectType(['name' => 'UserProfile', 'fields' =>
             self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])
             + [
+                'documents' => self::child($documentPage, 'documents', 'userId',
+                    array_diff_key($documentFilters, ['userId' => true]) + $cursor, $batch),
                 'proposals' => self::child($proposalPage, 'proposals', 'userId',
                     array_diff_key($proposalFilters, ['userId' => true]) + $cursor, $batch),
                 'forms' => self::child($formPage, 'forms', 'userId',
@@ -220,8 +237,12 @@ final class RecordSchema
             'users' => [self::page($user), ['username' => Type::string(), 'number' => Type::string(),
                 'search' => Type::string()] + $cursor, 'User profiles; search name, username, number or email.'],
             'opinionRequests' => [$opinionPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Requests for opinions (not completed opinions), without access secrets.'],
-            'proposalAttachments' => [$paPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Proposal attachment metadata only.'],
-            'formAttachments' => [$faPage, ['formId' => Type::nonNull(Type::int())] + $cursor, 'Form attachment metadata only.'],
+            'document' => [$document, ['id' => Type::nonNull(Type::int())], 'Student document metadata by ID.'],
+            'documents' => [$documentPage, $documentFilters + $cursor, 'Student document metadata.'],
+            'proposalAttachment' => [$proposalAttachment, ['id' => Type::nonNull(Type::int())], 'Proposal attachment metadata by ID.'],
+            'formAttachment' => [$formAttachment, ['id' => Type::nonNull(Type::int())], 'Form attachment metadata by ID.'],
+            'proposalAttachments' => [$paPage, ['proposalId' => Type::nonNull(Type::int())] + $attachmentCursor, 'Proposal attachment metadata only.'],
+            'formAttachments' => [$faPage, ['formId' => Type::nonNull(Type::int())] + $attachmentCursor, 'Form attachment metadata only.'],
             'chosenExams' => [$examPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Catalogue exams selected in a proposal.'],
             'chosenFreeChoiceExams' => [$freePage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Student-entered free-choice exams.'],
         ] as $name => [$type, $args, $description]) {
