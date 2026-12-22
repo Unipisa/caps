@@ -100,4 +100,56 @@ final class McpControllerTest extends TestCase
         $this->assertResponseOk();
         $this->assertResponseContains('Authorize ChatGPT');
     }
+    public function testOAuthExchangeReplayRefreshAndRevocation(): void
+    {
+        $config = new \App\Mcp\Configuration();
+        $repo = new \App\Mcp\OAuthRepository($config);
+        $server = \App\Mcp\OAuthService::authorization($config, $repo);
+        parse_str(parse_url($this->authorizationUrl(), PHP_URL_QUERY), $params);
+        $auth = $server->validateAuthorizationRequest((new \Cake\Http\ServerRequest())->withQueryParams($params));
+        $auth->setUser($repo->user('2'));
+        $auth->setAuthorizationApproved(true);
+        $response = $server->completeAuthorizationRequest($auth, new \Cake\Http\Response());
+        parse_str(parse_url($response->getHeaderLine('Location'), PHP_URL_QUERY), $callback);
+        $request = (new \Cake\Http\ServerRequest())->withMethod('POST')->withParsedBody([
+            'grant_type' => 'authorization_code', 'client_id' => $config->clientId,
+            'client_secret' => 'test-secret', 'redirect_uri' => $config->redirectUri,
+            'code' => $callback['code'], 'code_verifier' => str_repeat('a', 43),
+        ]);
+        $exchange = fn ($req) => $repo->db->transactional(
+            fn () => \App\Mcp\OAuthService::authorization($config, $repo)
+                ->respondToAccessTokenRequest($req, new \Cake\Http\Response())
+        );
+        try {
+            $exchange($request->withParsedBody(['code_verifier' => str_repeat('b', 43)] + $request->getParsedBody()));
+            $this->fail('An invalid verifier was accepted');
+        } catch (\League\OAuth2\Server\Exception\OAuthServerException) {
+            // A failed exchange must not consume the code.
+        }
+        $tokens = json_decode((string)$exchange($request)->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        $resource = \App\Mcp\OAuthService::resource($config, $repo);
+        $bearer = fn ($token) => (new \Cake\Http\ServerRequest())->withHeader('Authorization', 'Bearer ' . $token);
+        $validated = $resource->validateAuthenticatedRequest($bearer($tokens['access_token']));
+        $this->assertSame(self::RESOURCE, $validated->getAttribute('oauth_client_id'));
+        $this->assertSame('2', $validated->getAttribute('oauth_user_id'));
+        try {
+            $exchange($request);
+            $this->fail('Authorization code replay succeeded');
+        } catch (\League\OAuth2\Server\Exception\OAuthServerException) {
+        }
+        $refresh = $request->withParsedBody([
+            'grant_type' => 'refresh_token', 'client_id' => $config->clientId,
+            'client_secret' => 'test-secret', 'refresh_token' => $tokens['refresh_token'],
+        ]);
+        $newTokens = json_decode((string)$exchange($refresh)->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        try {
+            $exchange($refresh);
+            $this->fail('Refresh token replay succeeded');
+        } catch (\League\OAuth2\Server\Exception\OAuthServerException) {
+        }
+        $repo->revokeUser(2);
+        $this->expectException(\League\OAuth2\Server\Exception\OAuthServerException::class);
+        $resource->validateAuthenticatedRequest($bearer($newTokens['access_token']));
+    }
+
 }
