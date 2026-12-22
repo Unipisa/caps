@@ -117,12 +117,22 @@ final class RecordSchema
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
                     'description' => 'CAPS browser download path; requires a separate authorized CAPS session.',
                     'resolve' => static fn (array $row) => '/attachments/view/' . (int)$row['id']],
+                    'apiDownloadPath' => ['type' => Type::string(),
+                        'description' => 'Requires a separate file-only bearer and enabled file downloads.',
+                        'resolve' => static fn ($row) => getenv('CAPS_ANALYTICS_FILES_ENABLED') === 'true'
+                            ? '/api/files/proposal-attachments/' . (int)$row['id'] : null],
+
             ]]);
         $formAttachment = new ObjectType(['name' => 'FormAttachment', 'fields' =>
             $attachmentFields + self::columns(['formId']) + [
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
                     'description' => 'CAPS browser download path; requires a separate authorized CAPS session.',
                     'resolve' => static fn (array $row) => '/form-attachments/view/' . (int)$row['id']],
+                    'apiDownloadPath' => ['type' => Type::string(),
+                        'description' => 'Requires a separate file-only bearer and enabled file downloads.',
+                        'resolve' => static fn ($row) => getenv('CAPS_ANALYTICS_FILES_ENABLED') === 'true'
+                            ? '/api/files/form-attachments/' . (int)$row['id'] : null],
+
             ]]);
         $document = new ObjectType(['name' => 'StudentDocument', 'fields' =>
             self::columns(['id','userId','ownerId'], ['filename','mimetype','comment','created'], ['commentTruncated']) + [
@@ -130,6 +140,11 @@ final class RecordSchema
                 'owner' => self::reference($userSummary, 'user', 'owner_id', $batch),
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
                     'resolve' => static fn ($row) => '/documents/view/' . (int)$row['id']],
+                    'apiDownloadPath' => ['type' => Type::string(),
+                        'description' => 'Requires a separate file-only bearer and enabled file downloads.',
+                        'resolve' => static fn ($row) => getenv('CAPS_ANALYTICS_FILES_ENABLED') === 'true'
+                            ? '/api/files/documents/' . (int)$row['id'] : null],
+
             ]]);
         $documentPage = self::page($document);
         $documentFilters = ['userId' => Type::int(), 'ownerId' => Type::int(), 'search' => Type::string(),
@@ -187,6 +202,11 @@ final class RecordSchema
             self::columns(['id','thesisDefenseId'], ['filename','mimetype','created']) + [
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
                     'resolve' => static fn ($row) => '/thesis-defenses/attachment/' . (int)$row['id']],
+                    'apiDownloadPath' => ['type' => Type::string(),
+                        'description' => 'Requires a separate file-only bearer and enabled file downloads.',
+                        'resolve' => static fn ($row) => getenv('CAPS_ANALYTICS_FILES_ENABLED') === 'true'
+                            ? '/api/files/thesis-attachments/' . (int)$row['id'] : null],
+
             ]]);
         $thesisAttachmentPage = self::page($thesisAttachment);
         $formSummary = new ObjectType(['name' => 'FormSummary', 'fields' =>

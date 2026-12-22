@@ -64,3 +64,36 @@ GRANT SELECT (id,form_id,user_id,filename,mimetype,created,comment) ON caps.form
 
 Do not grant SELECT on attachment data, passwords, sharing secrets, or token
 tables. See [GraphQL record-level queries](graphql.md#individual-records-administrator-only-opt-in).
+
+For the expanded M1–M6 record schema, the grants above are only the baseline.
+The following additional column grants cover the new fixed projections and feed:
+
+```sql
+GRANT SELECT (years,enabled,default_group_id,enable_sharing,approval_confirmation,submission_confirmation,rejection_confirmation,attachment_confirmation,approval_message,submission_message,rejection_message,free_choice_message,note_label,note_default,thesis_session_notes) ON caps.degrees TO 'caps_analytics'@'%';
+GRANT SELECT (credits_per_year,notes) ON caps.curricula TO 'caps_analytics'@'%';
+GRANT SELECT (notes) ON caps.exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,name,degree_id) ON caps.`groups` TO 'caps_analytics'@'%';
+GRANT SELECT (exam_id,group_id) ON caps.exams_groups TO 'caps_analytics'@'%';
+GRANT SELECT (id,curriculum_id,exam_id,year,position) ON caps.compulsory_exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,curriculum_id,group_id,year,position) ON caps.compulsory_groups TO 'caps_analytics'@'%';
+GRANT SELECT (id,curriculum_id,group_id,year,position) ON caps.free_choice_exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,name) ON caps.tags TO 'caps_analytics'@'%';
+GRANT SELECT (exam_id,tag_id) ON caps.tags_exams TO 'caps_analytics'@'%';
+GRANT SELECT (id,proposal_id,email,created) ON caps.proposal_auths TO 'caps_analytics'@'%';
+GRANT SELECT (id,form_id,email,created) ON caps.form_auths TO 'caps_analytics'@'%';
+GRANT SELECT (enabled,require_approval,notes,notify_emails,text) ON caps.form_templates TO 'caps_analytics'@'%';
+GRANT SELECT (id,user_id,owner_id,filename,mimetype,created,comment) ON caps.documents TO 'caps_analytics'@'%';
+GRANT SELECT (id,type,name,start_date,created,modified,instructions,ask_bachelor_university,ask_second_examiners) ON caps.degree_sessions TO 'caps_analytics'@'%';
+GRANT SELECT (id,user_id,degree_session_id,source_form_id,phone,enrollment_year,bachelor_university,bachelor_degree,title,proposed_second_examiners,public,state,scheduled_at,venue,submitted_at,managed_at,created,modified) ON caps.thesis_defenses TO 'caps_analytics'@'%';
+GRANT SELECT (id,thesis_defense_id,name,email) ON caps.thesis_defense_advisors TO 'caps_analytics'@'%';
+GRANT SELECT (id,thesis_defense_id,filename,mimetype,created) ON caps.thesis_defense_attachments TO 'caps_analytics'@'%';
+GRANT SELECT (id,revision,epoch) ON caps.caps_change_sequence TO 'caps_analytics'@'%';
+GRANT SELECT (revision,resource,entity_id,operation,category,changed_at) ON caps.caps_change_events TO 'caps_analytics'@'%';
+```
+
+For PostgreSQL replace the backticks around groups with double quotes, as well
+as the schema and recipient as described above. Verify grants on the target
+engine. The primary migration identity (not the analytics user) must be able to
+create change-feed triggers. The optional file endpoint uses the primary
+connection and separate file-only tokens; no BLOB grants are needed on the
+analytics connection.
