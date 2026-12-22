@@ -2,7 +2,7 @@
 
 Available at POST `/api/graphql` in the graphql-mcp branch image. This is a read-only, administrator-only first implementation, not a public API.
 
-1. Provision the SELECT-only database identity as described in [analytics-database.md](analytics-database.md).
+1. Use the existing CAPS database credentials or optionally provision a dedicated SELECT-only account as described in [analytics-database.md](analytics-database.md).
 2. Set CAPS_ANALYTICS_ENABLED=true and all five CAPS_ANALYTICS database settings in caps.env.
 3. Set CAPS_GRAPHQL_ENABLED=true and recreate CAPS to load its environment. The startup script applies database migrations, including the personal token table.
 4. Sign in as an existing CAPS administrator and choose **Gestione → Analisi / Accesso API**, or visit `/analytics/api-access`. Give the token a name and choose 30, 90 or 365 days. Copy the full `caps_gql_...` secret when it is displayed; it cannot be retrieved again. Store it securely in your client as TOKEN. You can list and revoke only your own tokens from this page.
@@ -29,7 +29,7 @@ Use synthetic or anonymized data until privacy/operational review and query time
 
 ## Catalogue discovery and course demand
 
-These fields use the same authenticated POST endpoint. Apply the additional column grants in [analytics-database.md](analytics-database.md).
+These fields use the same authenticated POST endpoint. If using a dedicated read-only account, apply the additional column grants in [analytics-database.md](analytics-database.md).
 
 ```graphql
 { degrees(academicYear: 2025) { rows { id name academicYear } truncated } }

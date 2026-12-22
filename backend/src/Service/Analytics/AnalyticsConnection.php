@@ -10,8 +10,9 @@ use Cake\Datasource\ConnectionManager;
 use RuntimeException;
 
 /**
- * Lazily opens a separate analytical connection. Never use the default
- * connection as a fallback. The DBA must enforce read-only SQL privileges.
+ * Lazily opens an explicitly configured analytical connection. It may use
+ * the main CAPS database credentials or a dedicated least-privilege account.
+ * Do not silently fall back to the default connection.
  */
 final class AnalyticsConnection
 {
@@ -23,10 +24,6 @@ final class AnalyticsConnection
         }
 
         $config = self::configuration($settings);
-        $default = ConnectionManager::getConfig('default');
-        if (($default['username'] ?? null) === $config['username']) {
-            throw new RuntimeException('Analytics requires a separate database identity.');
-        }
 
         if (!ConnectionManager::getConfig('analytics')) {
             ConnectionManager::setConfig('analytics', $config);
