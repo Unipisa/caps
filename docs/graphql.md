@@ -27,6 +27,12 @@ The query-only schema supports introspection, variables and state enum. Counts d
 
 Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. Native MCP and OAuth integration remain planned. The API access page includes the GraphQL instructions and explains the current MCP status.
 
+## Built-in GraphQL Explorer
+
+Open `/analytics/explorer` from **Gestione → Analisi / Accesso API → Apri GraphQL Explorer** while signed into CAPS as an administrator. The GraphiQL editor provides schema documentation, query autocomplete, variables, results and query history for the current page. It uses the existing CAPS session with the CSRF header; no personal bearer token is needed. The explorer is available only when CAPS_GRAPHQL_ENABLED is true, and each query is subject to the same API authorization and limits.
+
+GraphiQL is bundled locally with React 17, in a separate JS/CSS build loaded only on this page. No CDN is required. Queries and variables are not persisted to browser storage. The production and development deploy scripts build both CAPS and the explorer; use `npm run watch:explorer` for its separate watch build if not using the Vite development server.
+
 ## Catalogue discovery and course demand
 
 These fields use the same authenticated POST endpoint. If using a dedicated read-only account, apply the additional column grants in [analytics-database.md](analytics-database.md).

@@ -35,6 +35,7 @@ return function (RouteBuilder $routes) {
         $routes->connect('/users/login', [ 'controller' => 'Users', 'action' => 'login' ]);
 
         $routes->connect('/analytics/api-access', ['controller' => 'GraphqlTokens', 'action' => 'index']);
+        $routes->connect('/analytics/explorer', ['controller' => 'GraphqlTokens', 'action' => 'explorer']);
         $routes->connect('/api/graphql', ['controller' => 'Graphql', 'action' => 'index']);
 
         $routes->prefix('api/v1', function (RouteBuilder $routes) {

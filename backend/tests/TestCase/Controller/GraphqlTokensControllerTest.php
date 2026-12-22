@@ -26,6 +26,38 @@ final class GraphqlTokensControllerTest extends MyIntegrationTestCase
         parent::tearDown();
     }
 
+    public function testAdminCanOpenExplorerWithoutToken(): void
+    {
+        $this->adminSession();
+        $this->get('/analytics/explorer');
+        $this->assertResponseOk();
+        $this->assertResponseContains('caps-graphql-explorer');
+        $this->assertResponseContains('data-endpoint="/api/graphql"');
+        $this->assertResponseContains('graphql-explorer');
+        $this->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function testNonAdminCannotOpenExplorer(): void
+    {
+        $this->studentSession();
+        $this->get('/analytics/explorer');
+        $this->assertResponseCode(403);
+    }
+
+    public function testAnonymousCannotOpenExplorer(): void
+    {
+        $this->get('/analytics/explorer');
+        $this->assertRedirect();
+    }
+
+    public function testDisabledExplorer(): void
+    {
+        $this->adminSession();
+        Configure::write('Graphql.enabled', false);
+        $this->get('/analytics/explorer');
+        $this->assertResponseCode(404);
+    }
+
     public function testAdminCanGenerateTokenAndPlaintextIsNotStored(): void
     {
         $this->adminSession();

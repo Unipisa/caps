@@ -37,6 +37,8 @@ function writeVersionFile(isProduction) {
 function rewriteScriptTag() {
   const oldScriptTag = /<script\s+type="text\/javascript"\s+src="[^"]*\/js\/caps(?:-[^"]+)?(?:\.min)?\.js"><\/script>/g;
   const oldStylesheetTag = /<link\s+rel="stylesheet"\s+href="[^"]*\/js\/assets\/style-[^"]+\.css"\s*>/g;
+  const explorerScriptTag = /<script\b[^>]*\bsrc="[^"]*\/js\/graphql-explorer(?:-[^"]+)?\.js"[^>]*><\/script>/g;
+  const explorerCssTag = /<link\b[^>]*\bhref="[^"]*\/js\/graphql-explorer(?:-[^"]+)?\.css"[^>]*>/g;
   const devStylesheetTag = '<link rel="stylesheet" href="/scss/main.scss">';
   const devClientTag = '<script type="module" src="/@vite/client"></script>';
   const devScriptTag = '<script type="module" src="/src/caps.js"></script>';
@@ -44,6 +46,8 @@ function rewriteScriptTag() {
   function rewriteHtml(html) {
     let rewrittenHtml = html
       .replace(oldStylesheetTag, '')
+      .replace(explorerCssTag, '')
+      .replace(explorerScriptTag, '<script type="module" src="/src/graphql-explorer.jsx"></script>')
       .replace(oldScriptTag, `${devStylesheetTag}\n    ${devScriptTag}`);
 
     if (!rewrittenHtml.includes(devClientTag)) {
