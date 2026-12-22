@@ -6,6 +6,7 @@ namespace App\GraphQL;
 use GraphQL\Error\UserError;
 use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\ObjectType;
+use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use InvalidArgumentException;
 
@@ -25,23 +26,47 @@ final class RecordSchema
             } catch (InvalidArgumentException $exception) {
                 throw new UserError($exception->getMessage());
             }
-            $rows += is_array($result) && isset($result['rows']) ? count($result['rows']) : 1;
+            $rows += is_array($result) && isset($result['pages'])
+                ? array_sum(array_map(static fn ($page) => count($page['rows']), $result['pages']))
+                : (is_array($result) && isset($result['rows']) ? count($result['rows']) : 1);
             if ($rows > 500) {
                 throw new UserError('Record query exceeds the 500-row budget; request smaller pages.');
             }
             return $result;
         };
+        $batch = new RecordBatch($read);
         $cursor = ['afterId' => Type::int(), 'limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => 20]];
         $proposalFilters = [
             'userId' => Type::int(), 'degreeId' => Type::int(), 'curriculumId' => Type::int(),
             'academicYear' => Type::int(), 'state' => $state,
+            'ids' => Type::listOf(Type::nonNull(Type::int())), 'studentSearch' => Type::string(),
+            'examSearch' => Type::string(), 'freeExamSearch' => Type::string(),
+            'modifiedSince' => Type::string(), 'modifiedBefore' => Type::string(),
+            'submittedSince' => Type::string(), 'submittedBefore' => Type::string(),
         ];
         $formFilters = ['userId' => Type::int(), 'templateId' => Type::int(), 'state' => Type::string(), 'search' => Type::string()];
+        $userSummary = new ObjectType(['name' => 'UserSummary', 'fields' =>
+            self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])]);
+        $degreeDetail = new ObjectType(['name' => 'DegreeDetail', 'fields' =>
+            self::columns(['id', 'academicYear'], ['name'])]);
+        $curriculumDetail = new ObjectType(['name' => 'CurriculumDetail', 'fields' =>
+            self::columns(['id', 'degreeId', 'academicYear'], ['name', 'degreeName']) + [
+                'degree' => self::reference($degreeDetail, 'degreeRecord', 'degree_id', $batch),
+            ]]);
+        $tag = new ObjectType(['name' => 'CourseTag', 'fields' => self::columns(['id'], ['name'])]);
+        $tagPage = self::page($tag);
+        $courseDetail = new ObjectType(['name' => 'CourseDetail', 'fields' =>
+            self::columns(['id', 'credits'], ['name', 'code', 'sector']) + [
+                'tags' => self::child($tagPage, 'courseTags', 'examId', $cursor, $batch),
+            ]]);
+        $opinion = new ObjectType(['name' => 'ProposalOpinionRequest',
+            'fields' => self::columns(['id', 'proposalId'], ['email', 'created'])]);
+        $opinionPage = self::page($opinion);
         $attachmentFields = self::columns(
             ['id', 'userId'],
             ['filename', 'mimetype', 'created', 'comment'],
             ['commentTruncated'],
-        );
+        ) + ['author' => self::reference($userSummary, 'user', 'user_id', $batch)];
         $proposalAttachment = new ObjectType(['name' => 'ProposalAttachment', 'fields' =>
             $attachmentFields + self::columns(['proposalId']) + [
                 'downloadPath' => ['type' => Type::nonNull(Type::string()),
@@ -57,7 +82,7 @@ final class RecordSchema
         $chosenExam = new ObjectType(['name' => 'ChosenExam', 'fields' => self::columns(
             ['id', 'proposalId', 'examId', 'credits', 'chosenYear', 'compulsoryGroupId', 'compulsoryExamId', 'freeChoiceExamId'],
             ['name', 'code', 'sector']
-        )]);
+        ) + ['exam' => self::reference($courseDetail, 'courseRecord', 'exam_id', $batch)]]);
         $freeExam = new ObjectType(['name' => 'ChosenFreeChoiceExam', 'fields' => self::columns(
             ['id', 'proposalId', 'credits', 'chosenYear'], ['name']
         )]);
@@ -69,18 +94,23 @@ final class RecordSchema
         $proposal = new ObjectType(['name' => 'Proposal', 'fields' =>
             self::columns(['id', 'userId', 'curriculumId', 'degreeId', 'academicYear'],
                 ['curriculumName', 'degreeName', 'modified', 'submittedDate', 'approvedDate', 'note'], ['noteTruncated'])
-            + ['state' => ['type' => $state]]
+            + ['state' => ['type' => $state],
+                'user' => self::reference($userSummary, 'user', 'user_id', $batch),
+                'curriculum' => self::reference($curriculumDetail, 'curriculumRecord', 'curriculum_id', $batch),
+                'opinionRequests' => self::child($opinionPage, 'opinionRequests', 'proposalId', $cursor, $batch),
+                'auths' => self::child($opinionPage, 'opinionRequests', 'proposalId', $cursor, $batch),
+            ]
             + [
-                'attachments' => self::child($paPage, 'proposalAttachments', 'proposalId', $cursor, $read),
-                'chosenExams' => self::child($examPage, 'chosenExams', 'proposalId', $cursor, $read),
-                'chosenFreeChoiceExams' => self::child($freePage, 'chosenFreeChoiceExams', 'proposalId', $cursor, $read),
+                'attachments' => self::child($paPage, 'proposalAttachments', 'proposalId', $cursor, $batch),
+                'chosenExams' => self::child($examPage, 'chosenExams', 'proposalId', $cursor, $batch),
+                'chosenFreeChoiceExams' => self::child($freePage, 'chosenFreeChoiceExams', 'proposalId', $cursor, $batch),
             ]]);
         $proposalPage = self::page($proposal);
         $form = new ObjectType(['name' => 'Form', 'fields' =>
             self::columns(['id', 'userId', 'formTemplateId'],
                 ['templateName', 'state', 'modified', 'dateSubmitted', 'dateManaged'])
             + [
-                'attachments' => self::child($faPage, 'formAttachments', 'formId', $cursor, $read),
+                'attachments' => self::child($faPage, 'formAttachments', 'formId', $cursor, $batch),
                 'dataJson' => [
                     'type' => Type::string(),
                     'description' => 'Submitted form values as the stored JSON string; maximum 32 KiB.',
@@ -97,9 +127,9 @@ final class RecordSchema
             self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])
             + [
                 'proposals' => self::child($proposalPage, 'proposals', 'userId',
-                    array_diff_key($proposalFilters, ['userId' => true]) + $cursor, $read),
+                    array_diff_key($proposalFilters, ['userId' => true]) + $cursor, $batch),
                 'forms' => self::child($formPage, 'forms', 'userId',
-                    array_diff_key($formFilters, ['userId' => true]) + $cursor, $read),
+                    array_diff_key($formFilters, ['userId' => true]) + $cursor, $batch),
             ]]);
 
         $fields = [];
@@ -111,6 +141,7 @@ final class RecordSchema
             'user' => [$user, ['id' => Type::nonNull(Type::int())], 'User profile and their own proposals and forms.'],
             'users' => [self::page($user), ['username' => Type::string(), 'number' => Type::string(),
                 'search' => Type::string()] + $cursor, 'User profiles; search name, username, number or email.'],
+            'opinionRequests' => [$opinionPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Requests for opinions (not completed opinions), without access secrets.'],
             'proposalAttachments' => [$paPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Proposal attachment metadata only.'],
             'formAttachments' => [$faPage, ['formId' => Type::nonNull(Type::int())] + $cursor, 'Form attachment metadata only.'],
             'chosenExams' => [$examPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Catalogue exams selected in a proposal.'],
@@ -134,15 +165,24 @@ final class RecordSchema
         return new ObjectType(['name' => $type->name . 'Page', 'fields' => [
             'rows' => Type::nonNull(Type::listOf(Type::nonNull($type))),
             'truncated' => Type::nonNull(Type::boolean()),
+            'nextCursor' => ['type' => Type::int(), 'resolve' => static fn (array $page) =>
+                $page['truncated'] && $page['rows'] ? (int)$page['rows'][count($page['rows']) - 1]['id'] : null],
         ]]);
     }
 
-    private static function child(ObjectType $type, string $dataset, string $parentKey, array $args, callable $read): array
+    private static function child(ObjectType $type, string $dataset, string $parentKey, array $args, RecordBatch $batch): array
     {
         return ['type' => $type, 'args' => $args,
-            'resolve' => static fn (array $row, array $arguments) => $read(
-                $dataset, [$parentKey => (int)$row['id']] + $arguments
+            'resolve' => static fn (array $row, array $arguments, $context, ResolveInfo $info) => $batch->load(
+                $dataset, $parentKey, (int)$row['id'], $arguments, $info, false
             )];
+    }
+
+    private static function reference(ObjectType $type, string $dataset, string $key, RecordBatch $batch): array
+    {
+        return ['type' => $type, 'resolve' => static fn (array $row, array $args, $context, ResolveInfo $info) =>
+            isset($row[$key]) ? $batch->load($dataset, 'id', (int)$row[$key], [], $info, true) : null,
+        ];
     }
 
     private static function columns(array $ints, array $strings = [], array $bools = []): array
