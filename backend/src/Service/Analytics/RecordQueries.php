@@ -33,13 +33,20 @@ final class RecordQueries
      */
     public function fetch(string $dataset, array $args): mixed
     {
+        if ($dataset === 'batch') {
+            return $this->fetch($args['dataset'], $args['filters'] + [
+                '_batchKey' => $args['key'], '_batchIds' => $args['ids'],
+            ]);
+        }
         if ($dataset === 'formData' || $dataset === 'formTemplateText') {
             return $this->formText($dataset, $args['id']);
         }
 
-        $single = in_array($dataset, ['proposal', 'form', 'user'], true);
+        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord'], true);
         $dataset = match ($dataset) {
-            'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users', default => $dataset,
+            'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
+            'courseRecord' => 'courseRecords', 'curriculumRecord' => 'curriculumRecords',
+            'degreeRecord' => 'degreeRecords', default => $dataset,
         };
         [$sql, $filters, $searchColumns] = match ($dataset) {
             'proposals' => [
@@ -51,6 +58,26 @@ final class RecordQueries
                 ['id' => 'p.id', 'userId' => 'p.user_id', 'curriculumId' => 'p.curriculum_id',
                     'degreeId' => 'd.id', 'academicYear' => 'd.academic_year', 'state' => 'p.state'],
                 [],
+            ],
+            'courseRecords' => [
+                'SELECT e.id, e.code, e.name, e.sector, e.credits FROM exams e',
+                ['id' => 'e.id', 'sector' => 'e.sector'], ['e.name', 'e.code'],
+            ],
+            'curriculumRecords' => [
+                'SELECT c.id, c.name, c.degree_id, d.name AS degree_name, d.academic_year FROM curricula c LEFT JOIN degrees d ON c.degree_id = d.id',
+                ['id' => 'c.id', 'degreeId' => 'c.degree_id', 'academicYear' => 'd.academic_year'], ['c.name'],
+            ],
+            'degreeRecords' => [
+                'SELECT d.id, d.name, d.academic_year FROM degrees d',
+                ['id' => 'd.id', 'academicYear' => 'd.academic_year'], ['d.name'],
+            ],
+            'opinionRequests' => [
+                'SELECT a.id, a.proposal_id, a.email, a.created FROM proposal_auths a',
+                ['id' => 'a.id', 'proposalId' => 'a.proposal_id'], [],
+            ],
+            'courseTags' => [
+                'SELECT t.id, t.name, te.exam_id FROM tags t JOIN tags_exams te ON t.id = te.tag_id',
+                ['id' => 't.id', 'examId' => 'te.exam_id'], ['t.name'],
             ],
             'forms' => [
                 'SELECT f.id, f.user_id, f.form_template_id, f.state, f.modified, f.date_submitted, f.date_managed, '
@@ -90,10 +117,19 @@ final class RecordQueries
 
         // Child datasets always require a parent; never permit an unscoped attachment fetch.
         $parent = match ($dataset) {
-            'proposalAttachments', 'chosenExams', 'chosenFreeChoiceExams' => 'proposalId',
+            'proposalAttachments', 'chosenExams', 'chosenFreeChoiceExams', 'opinionRequests' => 'proposalId',
+            'courseTags' => 'examId',
             'formAttachments' => 'formId', default => null,
         };
-        if (($parent !== null && !isset($args[$parent])) || ($single && !isset($args['id']))) {
+        $batchKey = $args['_batchKey'] ?? null;
+        $batchIds = $args['_batchIds'] ?? null;
+        if ($batchKey !== null && (!isset($filters[$batchKey]) || !is_array($batchIds)
+            || count($batchIds) < 1 || count($batchIds) > 100
+            || ($parent !== null && $batchKey !== $parent))) {
+            throw new InvalidArgumentException('Invalid batch.');
+        }
+        if (($parent !== null && !isset($args[$parent]) && $batchKey !== $parent)
+            || ($single && !isset($args['id']) && $batchKey !== 'id')) {
             throw new InvalidArgumentException('A record ID is required.');
         }
 
@@ -113,7 +149,58 @@ final class RecordQueries
             }
             $conditions[] = "$column = :$key";
             $params[$key] = $value;
-            $types[$key] = is_int($value) ? 'integer' : 'string';
+            $types[$key] = is_int($value) ? 'integer' : (is_bool($value) ? 'boolean' : 'string');
+        }
+        $ids = $batchIds ?? ($args['ids'] ?? null);
+        if ($ids !== null) {
+            if (!is_array($ids) || count($ids) < 1 || count($ids) > 100) {
+                throw new InvalidArgumentException('Supply between 1 and 100 IDs.');
+            }
+            $holders = [];
+            foreach (array_values(array_unique($ids)) as $i => $id) {
+                if (!is_int($id) || $id < 1) {
+                    throw new InvalidArgumentException('IDs must be positive.');
+                }
+                $holders[] = ":batch$i";
+                $params["batch$i"] = $id;
+                $types["batch$i"] = 'integer';
+            }
+            $conditions[] = $filters[$batchKey ?? 'id'] . ' IN (' . implode(',', $holders) . ')';
+        }
+        if ($dataset === 'proposals') {
+            foreach ([
+                'studentSearch' => "EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND (LOWER(u.name) LIKE :pattern ESCAPE '!' OR LOWER(u.surname) LIKE :pattern2 ESCAPE '!' OR LOWER(u.number) LIKE :pattern3 ESCAPE '!'))",
+                'examSearch' => "EXISTS (SELECT 1 FROM chosen_exams ce JOIN exams e ON ce.exam_id = e.id WHERE ce.proposal_id = p.id AND LOWER(e.name) LIKE :pattern ESCAPE '!')",
+                'freeExamSearch' => "EXISTS (SELECT 1 FROM chosen_free_choice_exams ce WHERE ce.proposal_id = p.id AND LOWER(ce.name) LIKE :pattern ESCAPE '!')",
+            ] as $key => $condition) {
+                if (!isset($args[$key])) {
+                    continue;
+                }
+                $search = trim($args[$key]);
+                if ($search === '' || strlen($search) > 100) {
+                    throw new InvalidArgumentException('Search must contain 1 to 100 bytes.');
+                }
+                $pattern = '%' . strtr(mb_strtolower($search), ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+                foreach (['pattern3', 'pattern2', 'pattern'] as $name) {
+                    if (str_contains($condition, ':' . $name)) {
+                        $condition = str_replace(':' . $name, ':' . $key . $name, $condition);
+                        $params[$key . $name] = $pattern;
+                        $types[$key . $name] = 'string';
+                    }
+                }
+                $conditions[] = $condition;
+            }
+        }
+        $dateFilters = $dataset === 'proposals' ? [
+            'modifiedSince' => ['p.modified', '>='], 'modifiedBefore' => ['p.modified', '<'],
+            'submittedSince' => ['p.submitted_date', '>='], 'submittedBefore' => ['p.submitted_date', '<'],
+        ] : [];
+        foreach ($dateFilters as $key => [$column, $operator]) {
+            if (isset($args[$key])) {
+                $conditions[] = "$column $operator :$key";
+                $params[$key] = self::date($args[$key]);
+                $types[$key] = 'string';
+            }
         }
         if (isset($args['afterId'])) {
             if ($args['afterId'] < 1) {
@@ -141,6 +228,37 @@ final class RecordQueries
         if ($limit < 1 || $limit > 100) {
             throw new InvalidArgumentException('Limit must be between 1 and 100.');
         }
+        if ($batchKey !== null) {
+            // The input key and every identifier are fixed by the schema. Windowing gives each
+            // parent its own bounded ID page rather than applying a global LIMIT to the join.
+            $partition = $filters[$batchKey];
+            $order = $filters['id'];
+            $sql = preg_replace('/ FROM /', ", $partition AS batch_parent, ROW_NUMBER() OVER (PARTITION BY $partition ORDER BY $order) AS batch_rank FROM ", $sql, 1);
+            if ($conditions) {
+                $sql .= ' WHERE ' . implode(' AND ', $conditions);
+            }
+            $result = $this->connection->execute(
+                'SELECT * FROM (' . $sql . ') AS batch_rows WHERE batch_rank <= ' . ($limit + 1)
+                . ' ORDER BY batch_parent, batch_rank LIMIT 501', $params, $types
+            )->fetchAll('assoc');
+            if (count($result) > 500) {
+                throw new InvalidArgumentException('Batch exceeds the 500-row budget; use smaller pages.');
+            }
+            $pages = [];
+            foreach ($batchIds as $id) {
+                $pages[$id] = ['rows' => [], 'truncated' => false];
+            }
+            foreach ($result as $row) {
+                $key = $row['batch_parent'];
+                unset($row['batch_parent'], $row['batch_rank']);
+                if (count($pages[$key]['rows']) < $limit) {
+                    $pages[$key]['rows'][] = $row;
+                } else {
+                    $pages[$key]['truncated'] = true;
+                }
+            }
+            return ['pages' => $pages];
+        }
         if ($conditions) {
             $sql .= ' WHERE ' . implode(' AND ', $conditions);
         }
@@ -150,6 +268,17 @@ final class RecordQueries
         return $single ? ($rows[0] ?? null) : [
             'rows' => array_slice($rows, 0, $limit), 'truncated' => count($rows) > $limit,
         ];
+    }
+
+    private static function date(string $value): string
+    {
+        foreach (['!Y-m-d' => 'Y-m-d', '!Y-m-d\TH:i:s\Z' => 'Y-m-d\TH:i:s\Z'] as $format => $output) {
+            $date = \DateTimeImmutable::createFromFormat($format, $value, new \DateTimeZone('UTC'));
+            if ($date !== false && $date->format($output) === $value) {
+                return $date->format('Y-m-d H:i:s');
+            }
+        }
+        throw new InvalidArgumentException('Use YYYY-MM-DD or UTC YYYY-MM-DDTHH:MM:SSZ.');
     }
 
     /** Fetch submitted JSON or template snapshot only if explicitly selected. */
