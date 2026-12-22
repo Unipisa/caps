@@ -47,18 +47,56 @@ final class RecordSchema
         $formFilters = ['userId' => Type::int(), 'templateId' => Type::int(), 'state' => Type::string(), 'search' => Type::string()];
         $userSummary = new ObjectType(['name' => 'UserSummary', 'fields' =>
             self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])]);
-        $degreeDetail = new ObjectType(['name' => 'DegreeDetail', 'fields' =>
-            self::columns(['id', 'academicYear'], ['name'])]);
-        $curriculumDetail = new ObjectType(['name' => 'CurriculumDetail', 'fields' =>
-            self::columns(['id', 'degreeId', 'academicYear'], ['name', 'degreeName']) + [
-                'degree' => self::reference($degreeDetail, 'degreeRecord', 'degree_id', $batch),
-            ]]);
+        $degreeDetail = $curriculumDetail = $courseDetail = $groupDetail = null;
         $tag = new ObjectType(['name' => 'CourseTag', 'fields' => self::columns(['id'], ['name'])]);
         $tagPage = self::page($tag);
-        $courseDetail = new ObjectType(['name' => 'CourseDetail', 'fields' =>
-            self::columns(['id', 'credits'], ['name', 'code', 'sector']) + [
+        $groupSummary = new ObjectType(['name' => 'GroupSummary', 'fields' => self::columns(['id', 'degreeId'], ['name'])]);
+        $courseDetail = new ObjectType(['name' => 'Course', 'fields' =>
+            self::columns(['id', 'credits'], ['name', 'code', 'sector', 'notes']) + [
                 'tags' => self::child($tagPage, 'courseTags', 'examId', $cursor, $batch),
+                'groups' => self::child(self::page($groupSummary), 'courseGroups', 'examId', $cursor, $batch),
             ]]);
+        $coursePage = self::page($courseDetail);
+        $groupDetail = new ObjectType(['name' => 'Group', 'fields' =>
+            self::columns(['id','degreeId','academicYear'], ['name','degreeName']) + [
+                'exams' => self::child($coursePage, 'groupCourses', 'groupId', $cursor, $batch),
+            ]]);
+        $groupPage = self::page($groupDetail);
+        $compulsoryExam = new ObjectType(['name' => 'CompulsoryExam', 'fields' =>
+            self::columns(['id','curriculumId','examId','year','position']) + [
+                'exam' => self::reference($courseDetail, 'courseRecord', 'exam_id', $batch),
+            ]]);
+        $compulsoryGroup = new ObjectType(['name' => 'CompulsoryGroup', 'fields' =>
+            self::columns(['id','curriculumId','groupId','year','position']) + [
+                'group' => self::reference($groupDetail, 'group', 'group_id', $batch),
+            ]]);
+        $freeChoice = new ObjectType(['name' => 'FreeChoiceExam', 'fields' =>
+            self::columns(['id','curriculumId','groupId','year','position']) + [
+                'group' => self::reference($groupDetail, 'group', 'group_id', $batch),
+            ]]);
+        $compulsoryExamPage = self::page($compulsoryExam);
+        $compulsoryGroupPage = self::page($compulsoryGroup);
+        $freeChoicePage = self::page($freeChoice);
+        $degreeDetail = new ObjectType(['name' => 'Degree', 'fields' =>
+            static function () use (&$curriculumPage, $groupPage, $groupDetail, $cursor, $batch) {
+                return self::columns(['id','academicYear','years','defaultGroupId','enableSharing'],
+                    ['name','approvalMessage','submissionMessage','rejectionMessage','freeChoiceMessage',
+                        'noteLabel','noteDefault','thesisSessionNotes'],
+                    ['enabled','approvalConfirmation','submissionConfirmation','rejectionConfirmation','attachmentConfirmation']) + [
+                    'curricula' => self::child($curriculumPage, 'curriculumRecords', 'degreeId', $cursor, $batch),
+                    'groups' => self::child($groupPage, 'groups', 'degreeId', $cursor, $batch),
+                    'defaultGroup' => self::reference($groupDetail, 'group', 'default_group_id', $batch),
+                ];
+            }]);
+        $curriculumDetail = new ObjectType(['name' => 'Curriculum', 'fields' =>
+            self::columns(['id', 'degreeId', 'academicYear'], ['name', 'degreeName','creditsPerYear','notes']) + [
+                'degree' => self::reference($degreeDetail, 'degreeRecord', 'degree_id', $batch),
+                'compulsoryExams' => self::child($compulsoryExamPage, 'compulsoryExams', 'curriculumId', $cursor, $batch),
+                'compulsoryGroups' => self::child($compulsoryGroupPage, 'compulsoryGroups', 'curriculumId', $cursor, $batch),
+                'freeChoiceExams' => self::child($freeChoicePage, 'freeChoiceExams', 'curriculumId', $cursor, $batch),
+            ]]);
+        $curriculumPage = self::page($curriculumDetail);
+        $degreePage = self::page($degreeDetail);
         $opinion = new ObjectType(['name' => 'ProposalOpinionRequest',
             'fields' => self::columns(['id', 'proposalId'], ['email', 'created'])]);
         $opinionPage = self::page($opinion);
@@ -82,7 +120,11 @@ final class RecordSchema
         $chosenExam = new ObjectType(['name' => 'ChosenExam', 'fields' => self::columns(
             ['id', 'proposalId', 'examId', 'credits', 'chosenYear', 'compulsoryGroupId', 'compulsoryExamId', 'freeChoiceExamId'],
             ['name', 'code', 'sector']
-        ) + ['exam' => self::reference($courseDetail, 'courseRecord', 'exam_id', $batch)]]);
+        ) + ['exam' => self::reference($courseDetail, 'courseRecord', 'exam_id', $batch),
+            'compulsoryExam' => self::reference($compulsoryExam, 'compulsoryExam', 'compulsory_exam_id', $batch),
+            'compulsoryGroup' => self::reference($compulsoryGroup, 'compulsoryGroup', 'compulsory_group_id', $batch),
+            'freeChoiceExam' => self::reference($freeChoice, 'freeChoiceExam', 'free_choice_exam_id', $batch),
+        ]]);
         $freeExam = new ObjectType(['name' => 'ChosenFreeChoiceExam', 'fields' => self::columns(
             ['id', 'proposalId', 'credits', 'chosenYear'], ['name']
         )]);
@@ -149,11 +191,27 @@ final class RecordSchema
         ]]);
         $changeArgs = ['after' => Type::string(), 'until' => Type::string(), 'limit' =>
             ['type' => Type::nonNull(Type::int()), 'defaultValue' => 100]];
+        $catalogueCursor = ['limit' => ['type' => Type::nonNull(Type::int()), 'defaultValue' => 50]] + $cursor;
         $fields = [];
         foreach ([
             'changeWatermark' => [Type::string(), [], 'Committed high-water mark to capture before a full scan.'],
             'proposalChanges' => [$changePage, $changeArgs, 'Committed proposal changes including child rows and deletions.'],
             'referenceChanges' => [$changePage, $changeArgs, 'Committed reference and other domain changes; refresh affected snapshots.'],
+            'degree' => [$degreeDetail, ['id' => Type::nonNull(Type::int())], 'Degree programme by ID.'],
+            'degrees' => [$degreePage, ['academicYear' => Type::int(), 'years' => Type::int(), 'enabled' => Type::boolean(),
+                'search' => Type::string()] + $catalogueCursor, 'All degree programmes, including disabled cohorts.'],
+            'curriculum' => [$curriculumDetail, ['id' => Type::nonNull(Type::int())], 'Curriculum and teaching requirements by ID.'],
+            'curricula' => [$curriculumPage, ['degreeId' => Type::int(), 'academicYear' => Type::int(),
+                'search' => Type::string()] + $catalogueCursor, 'Curricula and teaching requirements.'],
+            'group' => [$groupDetail, ['id' => Type::nonNull(Type::int())], 'Exam group by ID.'],
+            'groups' => [$groupPage, ['degreeId' => Type::int(), 'academicYear' => Type::int(),
+                'search' => Type::string()] + $catalogueCursor, 'Exam groups.'],
+            'course' => [$courseDetail, ['id' => Type::nonNull(Type::int())], 'Catalogue course by ID.'],
+            'courses' => [$coursePage, ['search' => Type::string(), 'sector' => Type::string(), 'code' => Type::string(),
+                'credits' => Type::int()] + $catalogueCursor, 'Catalogue courses.'],
+            'exam' => [$courseDetail, ['id' => Type::nonNull(Type::int())], 'Alias for course.'],
+            'exams' => [$coursePage, ['search' => Type::string(), 'sector' => Type::string(), 'code' => Type::string(),
+                'credits' => Type::int()] + $catalogueCursor, 'Alias for courses.'],
             'proposal' => [$proposal, ['id' => Type::nonNull(Type::int())], 'Study plan proposal by ID.'],
             'proposals' => [$proposalPage, $proposalFilters + $cursor, 'Individual study plan proposals ordered by ID.'],
             'form' => [$form, ['id' => Type::nonNull(Type::int())], 'Form submission by ID.'],
@@ -173,7 +231,13 @@ final class RecordSchema
                     if (++$rootCalls > 1) {
                         throw new UserError('Only one database-backed selection is allowed per request.');
                     }
-                    return $read($name, $args);
+                    $dataset = match ($name) {
+                        'degree' => 'degreeRecord', 'degrees' => 'degreeRecords',
+                        'curriculum' => 'curriculumRecord', 'curricula' => 'curriculumRecords',
+                        'course', 'exam' => 'courseRecord', 'courses', 'exams' => 'courseRecords',
+                        default => $name,
+                    };
+                    return $read($dataset, $args);
                 },
             ];
         }
