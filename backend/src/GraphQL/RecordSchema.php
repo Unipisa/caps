@@ -132,8 +132,28 @@ final class RecordSchema
                     array_diff_key($formFilters, ['userId' => true]) + $cursor, $batch),
             ]]);
 
+        $change = new ObjectType(['name' => 'RecordChange', 'fields' => [
+            'revision' => ['type' => Type::nonNull(Type::string()), 'resolve' => static fn ($row) => (string)$row['revision']],
+            'resource' => Type::nonNull(Type::string()),
+            'entityId' => ['type' => Type::nonNull(Type::int()), 'resolve' => static fn ($row) => (int)$row['entity_id']],
+            'proposalId' => ['type' => Type::int(), 'resolve' => static fn ($row) => $row['resource'] === 'proposal' ? (int)$row['entity_id'] : null],
+            'operation' => Type::nonNull(Type::string()), 'category' => Type::nonNull(Type::string()),
+            'changedFields' => ['type' => Type::nonNull(Type::listOf(Type::nonNull(Type::string()))),
+                'resolve' => static fn ($row) => [$row['category']]],
+            'changedAt' => ['type' => Type::string(), 'resolve' => static fn ($row) => $row['changed_at']],
+        ]]);
+        $changePage = new ObjectType(['name' => 'RecordChangePage', 'fields' => [
+            'rows' => Type::nonNull(Type::listOf(Type::nonNull($change))),
+            'hasMore' => Type::nonNull(Type::boolean()), 'nextCursor' => Type::nonNull(Type::string()),
+            'watermark' => Type::nonNull(Type::string()),
+        ]]);
+        $changeArgs = ['after' => Type::string(), 'until' => Type::string(), 'limit' =>
+            ['type' => Type::nonNull(Type::int()), 'defaultValue' => 100]];
         $fields = [];
         foreach ([
+            'changeWatermark' => [Type::string(), [], 'Committed high-water mark to capture before a full scan.'],
+            'proposalChanges' => [$changePage, $changeArgs, 'Committed proposal changes including child rows and deletions.'],
+            'referenceChanges' => [$changePage, $changeArgs, 'Committed reference and other domain changes; refresh affected snapshots.'],
             'proposal' => [$proposal, ['id' => Type::nonNull(Type::int())], 'Study plan proposal by ID.'],
             'proposals' => [$proposalPage, $proposalFilters + $cursor, 'Individual study plan proposals ordered by ID.'],
             'form' => [$form, ['id' => Type::nonNull(Type::int())], 'Form submission by ID.'],
