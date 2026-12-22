@@ -21,7 +21,8 @@ final class AnalyticsSchema
         ?array $variables,
         ?string $operationName,
         callable $summarize,
-        array $datasets = []
+        array $datasets = [],
+        ?callable $records = null
     ): array {
         $calls = 0;
         $state = new EnumType([
@@ -79,6 +80,7 @@ final class AnalyticsSchema
                     },
                 ],
                 ...self::additionalFields($state, $datasets, $calls),
+                ...($records === null ? [] : RecordSchema::fields($state, $records, $calls)),
             ],
         ])]);
         $rules = DocumentValidator::allRules();

@@ -23,9 +23,9 @@ curl -fsS https://caps.example.org/api/graphql \
   -H 'Content-Type: application/json' \
   --data '{"query":"query ($year: Int) { studyPlanStatistics(academicYear: $year, state: APPROVED) { rows { degreeName curriculumName academicYear state planCount studentCount } truncated } }","variables":{"year":2025}}'
 ```
-The query-only schema supports introspection, variables and state enum. Counts describe plans and distinct students per curriculum/cohort/state; small groups (<5) are omitted. Empty data can be legitimate. One database-backed selection per request and at most 100 rows; `truncated` indicates a bounded response. No raw user records or mutations. A signed-in admin session may also POST with its session CSRF token in the X-CSRF-Token header. A request without a valid bearer token or CSRF header can be rejected by CakePHP's CSRF middleware with HTTP 403 before the GraphQL controller runs. Disable the endpoint by setting CAPS_GRAPHQL_ENABLED=false.
+The query-only schema supports introspection, variables and state enum. Counts describe plans and distinct students per curriculum/cohort/state; small groups (<5) are omitted. Empty data can be legitimate. One database-backed selection per request and at most 100 rows; `truncated` indicates a bounded response. No mutations; individual records require a separate explicit opt-in (see below). A signed-in admin session may also POST with its session CSRF token in the X-CSRF-Token header. A request without a valid bearer token or CSRF header can be rejected by CakePHP's CSRF middleware with HTTP 403 before the GraphQL controller runs. Disable the endpoint by setting CAPS_GRAPHQL_ENABLED=false.
 
-Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. Native MCP and OAuth integration remain planned. The API access page includes the GraphQL instructions and explains the current MCP status.
+Use synthetic or anonymized data until privacy/operational review and query timeouts/rate limiting are deployed. Native MCP and OAuth integration are described in [mcp.md](mcp.md).
 
 ## Built-in GraphQL Explorer
 
@@ -68,3 +68,117 @@ curl -fsS https://caps.example.org/api/graphql \
   -H 'Content-Type: application/json' \
   --data '{"query":"{ coursePopularity(academicYear: 2025, limit: 20) { rows { code name studentCount planCount } truncated } }"}'
 ```
+
+## Individual records (administrator-only, opt-in)
+
+Set `CAPS_ANALYTICS_RECORDS_ENABLED=true` in the CAPS service environment
+and recreate the container. Keep `CAPS_GRAPHQL_ENABLED=true` and the existing
+analytics connection configuration. No new migration or database account is
+required if using the main CAPS database credentials.
+
+**This expands what every existing authorized GraphQL and MCP credential can
+retrieve.** It exposes identifiable student records including form values
+and notes. Enable it only in an authorized environment and review existing
+tokens/MCP grants, client data handling, access logs and retention. There is
+no separate per-token record scope in this version. Set the flag to false
+to remove these fields from both schemas without disabling aggregates.
+
+Single-record queries return null for missing IDs:
+
+```graphql
+{
+  proposal(id: 1846) {
+    id userId state degreeName curriculumName academicYear
+    submittedDate approvedDate note noteTruncated
+    chosenExams {
+      rows { id examId code name credits chosenYear sector }
+      truncated
+    }
+    chosenFreeChoiceExams { rows { id name credits chosenYear } truncated }
+    attachments {
+      rows { id filename mimetype comment commentTruncated created userId downloadPath }
+      truncated
+    }
+  }
+}
+```
+
+```graphql
+{
+  form(id: 23) {
+    id userId templateName formTemplateId state dateSubmitted dateManaged
+    dataJson templateText
+    attachments { rows { id filename mimetype created downloadPath } truncated }
+  }
+}
+```
+
+`dataJson` is the stored form values serialized as a JSON string; parse it
+in the client if needed. `templateText` is the stored template snapshot,
+not the current template definition. Each is selected only when requested
+and returns a GraphQL field error if larger than 32 KiB.
+Attachment metadata includes a relative browser download path; it requires
+a separate authenticated CAPS browser session and cannot be used with the
+GraphQL or MCP bearer. Attachment binary contents and signatures are not
+retrieved by GraphQL. Notes and attachment comments are limited to 4096
+characters with an accompanying truncation flag.
+
+```graphql
+{
+  user(id: 996) {
+    id username name givenname surname number email admin supervisor
+    proposals(state: APPROVED, limit: 10) {
+      rows { id degreeName curriculumName academicYear state }
+      truncated
+    }
+    forms(limit: 10) { rows { id templateName state dateSubmitted } truncated }
+  }
+}
+```
+
+User relationships use the record's owner ID, not attachment uploader ID.
+No passwords, password hashes, proposal/form sharing secrets, OAuth tokens,
+or executable form-template code are exposed.
+
+List fields:
+
+| Query | Filters (all optional except marked) |
+| --- | --- |
+| `proposals` | userId, degreeId, curriculumId, academicYear, state |
+| `forms` | userId, templateId, state (string), search (template name) |
+| `users` | username (exact), number (exact), search (name, username, student number, email) |
+| `proposalAttachments` | proposalId (required) |
+| `formAttachments` | formId (required) |
+| `chosenExams` | proposalId (required) |
+| `chosenFreeChoiceExams` | proposalId (required) |
+
+All list fields accept `afterId` and `limit`, default 20, maximum 100.
+They return rows ordered by ID and a `truncated` indicator. Use the last
+returned ID as `afterId` with the same filters for the next page. Search
+matches literal substrings case-insensitively according to database collation.
+Only one database-backed root selection per request is allowed as before;
+nested record queries additionally share a budget of 24 reads and 500 rows.
+Request smaller pages or individual records for deep selections.
+
+For example:
+
+```graphql
+{
+  proposals(academicYear: 2025, state: APPROVED, limit: 20) {
+    rows { id userId degreeName curriculumName submittedDate }
+    truncated
+  }
+}
+```
+
+```graphql
+{
+  users(search: "Rossi", limit: 10) {
+    rows { id name username number }
+    truncated
+  }
+}
+```
+
+MCP automatically discovers these fields via `graphql_schema`; no new tools
+or OAuth client registration are necessary.

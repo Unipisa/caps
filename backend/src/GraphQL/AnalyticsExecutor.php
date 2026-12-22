@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\GraphQL;
 
 use App\Service\Analytics\AnalyticsQueries;
+use App\Service\Analytics\RecordQueries;
 use App\Service\Analytics\StudyPlanStatistics;
 
 final class AnalyticsExecutor
@@ -25,7 +26,9 @@ final class AnalyticsExecutor
                         ->courses($a['search'] ?? null, $a['sector'] ?? null, $a['afterId'] ?? null, $a['limit']),
                     'coursePopularity' => static fn (array $a) => AnalyticsQueries::fromConfiguration()
                         ->coursePopularity($a['academicYear'], $a['degreeId'] ?? null, $a['curriculumId'] ?? null, $a['state'], $a['limit']),
-                ]
+                ],
+                RecordQueries::enabled() ? static fn (string $dataset, array $args)
+                    => RecordQueries::fromConfiguration()->fetch($dataset, $args) : null
             );
     }
 }
