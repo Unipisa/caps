@@ -72,7 +72,7 @@ POLICY = {
     "thesis_defense_attachments": columns(integer="thesis_defense_id", label="filename mimetype", date="created", blob="data"),
 }
 # Do not even query the contents of these tables.
-DISCARD = {"settings", "logs", "graphql_tokens", "mcp_oauth_grants", "caps_change_events",
+DISCARD = {"settings", "logs", "graphql_tokens", "mcp_oauth_grants", "mcp_client_assertions", "caps_change_events",
            "caps_change_sequence", "cake_migrations", "phinxlog", "sessions"}
 SYSTEM_SCHEMAS = {"information_schema", "mysql", "performance_schema", "sys"}
 SPECIAL_REFS = {"owner_id": "users", "source_form_id": "forms", "default_group_id": "groups"}

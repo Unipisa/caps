@@ -21,7 +21,8 @@ class AnonymizerTest(unittest.TestCase):
 
     def test_schema_is_allowlisted(self):
         known = {table: list(fields) for table, fields in a.POLICY.items()}
-        a.assert_policy(known | {"logs": ["private_payload"], "graphql_tokens": ["token_hash"]})
+        a.assert_policy(known | {"logs": ["private_payload"], "graphql_tokens": ["token_hash"],
+                                 "mcp_client_assertions": ["assertion_hash", "expires_at"]})
         for altered in [
             known | {"unexpected": ["id"]},
             known | {"users": known["users"] + ["new_private_field"]},

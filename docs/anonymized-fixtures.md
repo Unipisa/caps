@@ -63,7 +63,7 @@ dump private.
 * Catalogue labels and exam codes are synthetic by default. To retain public
   catalogue labels/codes/sectors for academic comparison, explicitly pass
   `--keep-catalogue-labels` **after reviewing these fields** for private text.
-* Opinion request secrets are freshly random. Existing GraphQL/MCP tokens,
+* Opinion request secrets are freshly random. Existing GraphQL/MCP tokens, client assertion replay digests,
   logs, application settings, sessions, migration history and change ledger
   are omitted entirely.
 
