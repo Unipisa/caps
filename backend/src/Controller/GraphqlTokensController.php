@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Authentication\GraphqlAccess;
+use App\Mcp\Configuration as McpConfiguration;
+use App\Mcp\OAuthRepository;
 use App\Model\Table\GraphqlTokensTable;
 use App\View\AppView;
 use Cake\Http\Exception\BadRequestException;
@@ -78,12 +80,28 @@ final class GraphqlTokensController extends AppController
                 }
                 $this->Flash->success(__('Token revocato'));
                 return $this->redirect(['action' => 'index']);
+            } elseif ($operation === 'revoke_mcp' && McpConfiguration::enabled()) {
+                (new OAuthRepository(new McpConfiguration()))->revokeUser($id);
+                $this->Flash->success(__('Accesso MCP revocato'));
+                return $this->redirect(['action' => 'index']);
             } else {
                 throw new BadRequestException();
             }
         }
 
+        $mcp = null;
+        if (McpConfiguration::enabled()) {
+            try {
+                $mcp = new McpConfiguration();
+            } catch (\Throwable) {
+                // Do not expose configuration or secrets in the view.
+            }
+        }
         $this->set([
+            'mcpEnabled' => McpConfiguration::enabled(),
+            'mcpInfo' => $mcp === null ? null : [
+                'url' => $mcp->resource, 'clientId' => $mcp->clientId, 'redirectUri' => $mcp->redirectUri,
+            ],
             'tokens' => $tokens->find()
                 ->select(['id', 'label', 'created', 'expires_at', 'revoked_at'])
                 ->where(['user_id' => $id])

@@ -105,8 +105,36 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
 <p>Risposta attesa: <code>{"data":{"apiVersion":"1"}}</code></p>
 <p>Le analisi richiedono anche la configurazione della connessione analitica, che può usare le credenziali del database di CAPS oppure un utente dedicato in sola lettura.
     Consulta la <a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/graphql.md" rel="noreferrer">documentazione GraphQL</a>.</p>
-<h3 class="h5">MCP / ChatGPT</h3>
-<p>Il server MCP nativo e l'autenticazione OAuth sono ancora in sviluppo. Il token GraphQL non è
-    una credenziale OAuth per ChatGPT. Le istruzioni di collegamento MCP saranno disponibili
-    quando il server sarà implementato.</p>
+<?= $this->element('card-end') ?>
+
+<?= $this->element('card-start', ['header' => 'MCP / ChatGPT']) ?>
+<?php if ($mcpInfo !== null): ?>
+    <p>Accesso in sola lettura tramite OAuth, riservato agli amministratori CAPS.</p>
+    <dl>
+        <dt>URL MCP</dt><dd><code><?= h($mcpInfo['url']) ?></code></dd>
+        <dt>OAuth client ID</dt><dd><code><?= h($mcpInfo['clientId']) ?></code></dd>
+        <dt>Redirect URI registrato</dt><dd><code><?= h($mcpInfo['redirectUri']) ?></code></dd>
+    </dl>
+    <ol>
+        <li>In ChatGPT apri Plugins e aggiungi un server MCP personalizzato (oppure Impostazioni → App → Crea nella precedente interfaccia).</li>
+        <li>Crea un'app MCP indicando l'URL qui sopra e scegli OAuth, con il client ID indicato e il
+            client secret fornito dal gestore dell'istanza. Il redirect URI mostrato da ChatGPT deve
+            coincidere esattamente con quello registrato.</li>
+        <li>Accedi con il tuo account amministratore CAPS e autorizza l'accesso.</li>
+        <li>In una chat seleziona l'app e chiedi di esplorare lo schema GraphQL o di eseguire un'analisi.</li>
+    </ol>
+    <p>Non utilizzare un token personale GraphQL come client secret. I dati restituiti dagli strumenti
+        vengono trasmessi a ChatGPT.</p>
+    <?php if (!$Caps['readonly']): ?>
+        <?= $this->Form->create(null, ['url' => ['action' => 'index'], 'type' => 'post']) ?>
+        <input type="hidden" name="operation" value="revoke_mcp">
+        <button type="submit" class="btn btn-outline-danger">Revoca tutte le mie autorizzazioni MCP</button>
+        <?= $this->Form->end() ?>
+    <?php endif; ?>
+<?php elseif ($mcpEnabled): ?>
+    <p>MCP non configurato correttamente. Contatta il gestore dell'istanza.</p>
+<?php else: ?>
+    <p>MCP non abilitato su questa istanza. Il gestore può abilitarlo configurando il client OAuth statico.</p>
+<?php endif; ?>
+<p><a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/mcp.md" rel="noreferrer">Configurazione del server MCP</a></p>
 <?= $this->element('card-end') ?>

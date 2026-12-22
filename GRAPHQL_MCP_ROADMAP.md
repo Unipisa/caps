@@ -24,3 +24,12 @@ After the tests and GHCR build succeed:
 docker pull ghcr.io/unipisa/caps:graphql-mcp
 ```
 In a separate test Compose deployment, set the CAPS image to that tag and use a non-production DB / volumes. Check the [branch Actions runs](https://github.com/Unipisa/caps/actions?query=branch%3Agraphql-mcp). Production Omicron notifications remain limited to master/develop.
+
+### Native MCP prototype
+The branch now includes an experimental in-process MCP adapter, with schema
+discovery and query-only tools, OAuth authorization code + S256 PKCE, a static
+confidential client, real administrator login/consent and per-request role
+checks, rotating refresh tokens and dashboard revocation. Deployment and
+ChatGPT connection instructions are in [docs/mcp.md](docs/mcp.md).
+Remaining: validate the live ChatGPT OAuth flow on a test deployment,
+review security and rate limits, and expand analytics datasets.
