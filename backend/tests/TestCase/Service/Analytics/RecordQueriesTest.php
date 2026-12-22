@@ -35,6 +35,10 @@ final class RecordQueriesTest extends TestCase
             'CREATE TABLE free_choice_exams (id INTEGER, curriculum_id INTEGER, group_id INTEGER, year INTEGER, position INTEGER)',
             'CREATE TABLE chosen_exams (id INTEGER, proposal_id INTEGER, exam_id INTEGER, credits INTEGER, chosen_year INTEGER, compulsory_group_id INTEGER, compulsory_exam_id INTEGER, free_choice_exam_id INTEGER)',
             'CREATE TABLE chosen_free_choice_exams (id INTEGER, proposal_id INTEGER, name TEXT, credits INTEGER, chosen_year INTEGER)',
+            'CREATE TABLE degree_sessions (id INTEGER, type TEXT, name TEXT, start_date TEXT, created TEXT, modified TEXT, instructions TEXT, ask_bachelor_university BOOLEAN, ask_second_examiners BOOLEAN)',
+            'CREATE TABLE thesis_defenses (id INTEGER, user_id INTEGER, degree_session_id INTEGER, source_form_id INTEGER, phone TEXT, enrollment_year INTEGER, bachelor_university TEXT, bachelor_degree TEXT, title TEXT, proposed_second_examiners TEXT, public BOOLEAN, state TEXT, scheduled_at TEXT, venue TEXT, submitted_at TEXT, managed_at TEXT, created TEXT, modified TEXT)',
+            'CREATE TABLE thesis_defense_advisors (id INTEGER, thesis_defense_id INTEGER, name TEXT, email TEXT)',
+            'CREATE TABLE thesis_defense_attachments (id INTEGER, thesis_defense_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, data BLOB)',
             'CREATE TABLE documents (id INTEGER, user_id INTEGER, owner_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             'CREATE TABLE attachments (id INTEGER, proposal_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             'CREATE TABLE form_templates (id INTEGER, name TEXT)',
@@ -55,6 +59,10 @@ final class RecordQueriesTest extends TestCase
             "INSERT INTO free_choice_exams VALUES (1,1,1,2,2)",
             "INSERT INTO chosen_exams VALUES (1,1,1,9,2,NULL,NULL,NULL), (2,3,1,6,1,NULL,NULL,NULL)",
             "INSERT INTO chosen_free_choice_exams VALUES (1,1,'External course',3,2)",
+            "INSERT INTO degree_sessions VALUES (1,'master','Session','2025-03-01',NULL,NULL,'Read this',1,1)",
+            "INSERT INTO thesis_defenses (id,user_id,degree_session_id,source_form_id,title,public,state,scheduled_at,venue) VALUES (1,1,1,1,'Thesis',0,'approved','2025-03-01 09:00:00','Room A'),(2,2,1,NULL,'Other',1,'submitted',NULL,NULL)",
+            "INSERT INTO thesis_defense_advisors VALUES (1,1,'Advisor','advisor@example.org')",
+            "INSERT INTO thesis_defense_attachments VALUES (1,1,'thesis.pdf','application/pdf',NULL,'bytes')",
             "INSERT INTO documents VALUES (1,1,2,'career.pdf','application/pdf','2025-01-01','Prior career','private bytes'),(2,2,1,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
             "INSERT INTO attachments VALUES (1,1,2,'plan.pdf','application/pdf',NULL,'Comment','private bytes'),(2,3,2,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
             "INSERT INTO form_templates VALUES (1,'Request')",
@@ -201,6 +209,20 @@ final class RecordQueriesTest extends TestCase
             $result['data']['user']['documents']['rows']);
         self::assertArrayNotHasKey('data', $this->service->fetch('document',['id'=>1]));
         self::assertArrayHasKey('errors', $this->query('{ document(id:1) { data } }'));
+    }
+
+    public function testGraduationAndSchedule(): void
+    {
+        $result = $this->query('{ degreeSessions(type:MASTER,startSince:"2025-03-01") { rows { id type
+            thesisDefenses { rows { id student { id } sourceForm { id } advisors { rows { name } } attachments { rows { filename } } } }
+        } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        $session = $result['data']['degreeSessions']['rows'][0];
+        self::assertSame('MASTER', $session['type']);
+        self::assertSame(1, $session['thesisDefenses']['rows'][0]['sourceForm']['id']);
+        self::assertSame('Advisor', $session['thesisDefenses']['rows'][0]['advisors']['rows'][0]['name']);
+        $schedule = $this->query('{ degreeSchedule(day:"2025-03-01") { room events { name type } } }');
+        self::assertSame([['room'=>'Room A','events'=>[['name'=>'123','type'=>'LM']]]], $schedule['data']['degreeSchedule']);
     }
 
 }
