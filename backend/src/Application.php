@@ -118,7 +118,9 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
             ->add((new SessionCsrfProtectionMiddleware())->skipCheckCallback(
                 function (ServerRequestInterface $request): bool {
                     return AdminTokenAuthenticator::matchesRequest($request)
-                        || GraphqlAccess::matchesToken($request);
+                        || GraphqlAccess::matchesToken($request)
+                        || (\App\Mcp\Configuration::enabled() && $request->getMethod() === 'POST'
+                            && in_array($request->getUri()->getPath(), ['/mcp', '/oauth/token'], true));
                 }
             ))
 

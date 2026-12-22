@@ -4,10 +4,8 @@ declare(strict_types=1);
 namespace App\Controller;
 
 use App\Authentication\GraphqlAccess;
-use App\GraphQL\AnalyticsSchema;
+use App\GraphQL\AnalyticsExecutor;
 use App\GraphQL\BoundedRequestBody;
-use App\Service\Analytics\AnalyticsQueries;
-use App\Service\Analytics\StudyPlanStatistics;
 use Cake\Controller\Controller;
 use Cake\Http\Response;
 use JsonException;
@@ -55,22 +53,10 @@ final class GraphqlController extends Controller
             return $this->json(400, ['errors' => [['message' => 'Invalid GraphQL request']]]);
         }
         try {
-            $result = AnalyticsSchema::execute(
+            $result = AnalyticsExecutor::execute(
                 $input->query,
                 isset($input->variables) ? (array)$input->variables : null,
-                $input->operationName ?? null,
-                static fn ($year, $degree, $state, $limit) => StudyPlanStatistics::fromConfiguration()
-                    ->summarize($year, $degree, $state, $limit),
-                [
-                    'degrees' => static fn (array $a) => AnalyticsQueries::fromConfiguration()
-                        ->degrees($a['academicYear'] ?? null, $a['afterId'] ?? null, $a['limit']),
-                    'curricula' => static fn (array $a) => AnalyticsQueries::fromConfiguration()
-                        ->curricula($a['academicYear'] ?? null, $a['degreeId'] ?? null, $a['afterId'] ?? null, $a['limit']),
-                    'courses' => static fn (array $a) => AnalyticsQueries::fromConfiguration()
-                        ->courses($a['search'] ?? null, $a['sector'] ?? null, $a['afterId'] ?? null, $a['limit']),
-                    'coursePopularity' => static fn (array $a) => AnalyticsQueries::fromConfiguration()
-                        ->coursePopularity($a['academicYear'], $a['degreeId'] ?? null, $a['curriculumId'] ?? null, $a['state'], $a['limit']),
-                ]
+                $input->operationName ?? null
             );
         } catch (Throwable $exception) {
             return $this->json(500, ['errors' => [['message' => 'GraphQL execution failed']]]);
