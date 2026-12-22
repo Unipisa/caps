@@ -2,7 +2,10 @@
 /** @var \App\View\AppView $this */
 $endpoint = $this->Url->build(['controller' => 'Graphql', 'action' => 'index'], ['fullBase' => true]);
 ?>
-<h1 class="h3 mb-4">Analisi / Accesso API</h1>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h1 class="h3 mb-2">Analisi / Accesso API</h1>
+    <?= $this->Html->link('Apri GraphQL Explorer', ['action' => 'explorer'], ['class' => 'btn btn-primary mb-2']) ?>
+</div>
 <p>Genera token personali per interrogare le API GraphQL di CAPS in sola lettura.
     I token sono riservati agli amministratori e non permettono di accedere alle altre API di CAPS.</p>
 

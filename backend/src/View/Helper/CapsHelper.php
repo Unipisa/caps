@@ -36,6 +36,18 @@ class CapsHelper extends Helper {
         return $this->computeAssetVersioning();
     }
 
+    public function graphqlExplorerJsName(): string {
+        return $this->readVersionedAsset(
+            'graphql-explorer.js.version', 'graphql_explorer_js_name', 'graphql_explorer_js_time'
+        ) ?? 'graphql-explorer.js';
+    }
+
+    public function graphqlExplorerCssName(): string {
+        return $this->readVersionedAsset(
+            'graphql-explorer.css.version', 'graphql_explorer_css_name', 'graphql_explorer_css_time'
+        ) ?? 'graphql-explorer.css';
+    }
+
     public function cssName() {
         return $this->readVersionedAsset("caps.css.version", "css_name", "css_time");
     }

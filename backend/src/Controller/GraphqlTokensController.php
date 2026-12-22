@@ -14,11 +14,18 @@ use Cake\ORM\TableRegistry;
 
 final class GraphqlTokensController extends AppController
 {
-    public function index()
+    public function explorer()
     {
-        $request = $this->getRequest();
-        $request->allowMethod(['get', 'post']);
-        $user = GraphqlAccess::sessionUser($request);
+        $this->getRequest()->allowMethod(['get']);
+        $this->requireAdminSession();
+        $this->prepareHtmlResponse();
+
+        return $this->render('explorer');
+    }
+
+    private function requireAdminSession(): \App\Model\Entity\User
+    {
+        $user = GraphqlAccess::sessionUser($this->getRequest());
         if ($user === null || !$user->isAdmin()) {
             throw new ForbiddenException();
         }
@@ -26,12 +33,26 @@ final class GraphqlTokensController extends AppController
             throw new NotFoundException();
         }
 
-        // This HTML page displays sensitive information once. Never negotiate exports.
+        return $user;
+    }
+
+    private function prepareHtmlResponse(): void
+    {
         $this->viewBuilder()->setClassName(AppView::class);
         $this->setResponse($this->getResponse()
             ->withType('html')
             ->withHeader('Cache-Control', 'no-store, private')
             ->withHeader('Referrer-Policy', 'no-referrer'));
+    }
+
+    public function index()
+    {
+        $request = $this->getRequest();
+        $request->allowMethod(['get', 'post']);
+        $user = $this->requireAdminSession();
+
+        // This HTML page displays sensitive information once. Never negotiate exports.
+        $this->prepareHtmlResponse();
 
         /** @var GraphqlTokensTable $tokens */
         $tokens = TableRegistry::getTableLocator()->get('GraphqlTokens');
