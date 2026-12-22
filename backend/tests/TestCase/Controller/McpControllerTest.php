@@ -71,7 +71,10 @@ final class McpControllerTest extends TestCase
     {
         $this->get('/.well-known/oauth-protected-resource/mcp');
         $this->assertResponseOk();
-        $this->assertResponseContains(self::RESOURCE);
+        $metadata = json_decode((string)$this->_response->getBody(), true, 32, JSON_THROW_ON_ERROR);
+        $this->assertSame(self::RESOURCE, $metadata['resource']);
+        $this->assertSame(['https://caps.example.org'], $metadata['authorization_servers']);
+        $this->assertContains('mcp:read', $metadata['scopes_supported']);
         $this->configRequest(['headers' => ['Content-Type' => 'application/json']]);
         $this->post('/mcp', '{"jsonrpc":"2.0","id":1,"method":"tools/list"}');
         $this->assertResponseCode(401);
