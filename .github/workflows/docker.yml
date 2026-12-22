@@ -26,6 +26,10 @@ jobs:
           php8.5 composer.phar -n install
           bin/cake migrations migrate
           php8.5 vendor/bin/phpunit
+      - name: Anonymization fixture tests
+        env:
+          CAPS_TEST_DOCKER: '1'
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
       - name: Docker meta
