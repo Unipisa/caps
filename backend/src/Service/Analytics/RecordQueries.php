@@ -46,11 +46,11 @@ final class RecordQueries
         }
 
         $groupsTable = $this->connection->getDriver() instanceof Mysql ? '`groups`' : '"groups"';
-        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam'], true);
+        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment'], true);
         $dataset = match ($dataset) {
             'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
             'courseRecord' => 'courseRecords', 'curriculumRecord' => 'curriculumRecords',
-            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', default => $dataset,
+            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', 'document' => 'documents', 'proposalAttachment' => 'proposalAttachments', 'formAttachment' => 'formAttachments', default => $dataset,
         };
         [$sql, $filters, $searchColumns] = match ($dataset) {
             'proposals' => [
@@ -125,6 +125,12 @@ final class RecordQueries
                 'SELECT u.id, u.username, u.name, u.givenname, u.surname, u.number, u.email, u.admin, u.supervisor FROM users u',
                 ['id' => 'u.id', 'username' => 'u.username', 'number' => 'u.number'],
                 ['u.name', 'u.username', 'u.number', 'u.email', 'u.givenname', 'u.surname'],
+            ],
+            'documents' => [
+                'SELECT a.id, a.user_id, a.owner_id, a.filename, a.mimetype, a.created, '
+                . 'SUBSTR(a.comment,1,4096) AS comment, CASE WHEN LENGTH(a.comment)>4096 THEN 1 ELSE 0 END AS comment_truncated '
+                . 'FROM documents a',
+                ['id' => 'a.id', 'userId' => 'a.user_id', 'ownerId' => 'a.owner_id'], ['a.filename', 'a.comment'],
             ],
             'proposalAttachments' => [
                 'SELECT a.id, a.proposal_id, a.user_id, a.filename, a.mimetype, a.created, '
@@ -232,7 +238,9 @@ final class RecordQueries
         $dateFilters = $dataset === 'proposals' ? [
             'modifiedSince' => ['p.modified', '>='], 'modifiedBefore' => ['p.modified', '<'],
             'submittedSince' => ['p.submitted_date', '>='], 'submittedBefore' => ['p.submitted_date', '<'],
-        ] : [];
+        ] : (in_array($dataset, ['documents', 'proposalAttachments', 'formAttachments'], true) ? [
+            'createdSince' => ['a.created', '>='], 'createdBefore' => ['a.created', '<'],
+        ] : []);
         foreach ($dateFilters as $key => [$column, $operator]) {
             if (isset($args[$key])) {
                 $conditions[] = "$column $operator :$key";

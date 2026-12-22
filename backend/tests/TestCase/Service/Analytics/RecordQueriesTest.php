@@ -35,6 +35,7 @@ final class RecordQueriesTest extends TestCase
             'CREATE TABLE free_choice_exams (id INTEGER, curriculum_id INTEGER, group_id INTEGER, year INTEGER, position INTEGER)',
             'CREATE TABLE chosen_exams (id INTEGER, proposal_id INTEGER, exam_id INTEGER, credits INTEGER, chosen_year INTEGER, compulsory_group_id INTEGER, compulsory_exam_id INTEGER, free_choice_exam_id INTEGER)',
             'CREATE TABLE chosen_free_choice_exams (id INTEGER, proposal_id INTEGER, name TEXT, credits INTEGER, chosen_year INTEGER)',
+            'CREATE TABLE documents (id INTEGER, user_id INTEGER, owner_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             'CREATE TABLE attachments (id INTEGER, proposal_id INTEGER, user_id INTEGER, filename TEXT, mimetype TEXT, created TEXT, comment TEXT, data BLOB)',
             'CREATE TABLE form_templates (id INTEGER, name TEXT)',
             'CREATE TABLE forms (id INTEGER, user_id INTEGER, form_template_id INTEGER, state TEXT, modified TEXT, date_submitted TEXT, date_managed TEXT, data TEXT, template_text TEXT)',
@@ -54,6 +55,7 @@ final class RecordQueriesTest extends TestCase
             "INSERT INTO free_choice_exams VALUES (1,1,1,2,2)",
             "INSERT INTO chosen_exams VALUES (1,1,1,9,2,NULL,NULL,NULL), (2,3,1,6,1,NULL,NULL,NULL)",
             "INSERT INTO chosen_free_choice_exams VALUES (1,1,'External course',3,2)",
+            "INSERT INTO documents VALUES (1,1,2,'career.pdf','application/pdf','2025-01-01','Prior career','private bytes'),(2,2,1,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
             "INSERT INTO attachments VALUES (1,1,2,'plan.pdf','application/pdf',NULL,'Comment','private bytes'),(2,3,2,'other.pdf','application/pdf',NULL,NULL,'private bytes')",
             "INSERT INTO form_templates VALUES (1,'Request')",
             "INSERT INTO forms VALUES (1,1,1,'submitted',NULL,NULL,NULL,'{\"answer\":42}','Template'), (2,2,1,'draft',NULL,NULL,NULL,'{}','Template')",
@@ -189,6 +191,16 @@ final class RecordQueriesTest extends TestCase
         self::assertSame('MAT1', $curriculum['compulsoryExams']['rows'][0]['exam']['code']);
         self::assertSame('Core', $curriculum['compulsoryGroups']['rows'][0]['group']['name']);
         self::assertSame(2, $curriculum['freeChoiceExams']['rows'][0]['position']);
+    }
+
+    public function testStudentDocumentOwnership(): void
+    {
+        $result = $this->query('{ user(id:1) { documents { rows { id filename owner { id } student { id } } } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        self::assertSame([['id'=>1,'filename'=>'career.pdf','owner'=>['id'=>2],'student'=>['id'=>1]]],
+            $result['data']['user']['documents']['rows']);
+        self::assertArrayNotHasKey('data', $this->service->fetch('document',['id'=>1]));
+        self::assertArrayHasKey('errors', $this->query('{ document(id:1) { data } }'));
     }
 
 }
