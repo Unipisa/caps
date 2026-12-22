@@ -36,6 +36,9 @@ final class RecordQueries
         if (in_array($dataset, ['changeWatermark', 'proposalChanges', 'referenceChanges'], true)) {
             return (new ChangeQueries($this->connection))->fetch($dataset, $args);
         }
+        if ($dataset === 'degreeSchedule') {
+            return $this->schedule($args['day']);
+        }
         if ($dataset === 'batch') {
             return $this->fetch($args['dataset'], $args['filters'] + [
                 '_batchKey' => $args['key'], '_batchIds' => $args['ids'],
@@ -46,11 +49,11 @@ final class RecordQueries
         }
 
         $groupsTable = $this->connection->getDriver() instanceof Mysql ? '`groups`' : '"groups"';
-        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment'], true);
+        $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment', 'degreeSession', 'thesisDefense', 'thesisAttachment'], true);
         $dataset = match ($dataset) {
             'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
             'courseRecord' => 'courseRecords', 'curriculumRecord' => 'curriculumRecords',
-            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', 'document' => 'documents', 'proposalAttachment' => 'proposalAttachments', 'formAttachment' => 'formAttachments', default => $dataset,
+            'degreeRecord' => 'degreeRecords', 'group' => 'groups', 'compulsoryExam' => 'compulsoryExams', 'compulsoryGroup' => 'compulsoryGroups', 'freeChoiceExam' => 'freeChoiceExams', 'document' => 'documents', 'proposalAttachment' => 'proposalAttachments', 'formAttachment' => 'formAttachments', 'degreeSession' => 'degreeSessions', 'thesisDefense' => 'thesisDefenses', 'thesisAttachment' => 'thesisAttachments', default => $dataset,
         };
         [$sql, $filters, $searchColumns] = match ($dataset) {
             'proposals' => [
@@ -126,6 +129,30 @@ final class RecordQueries
                 ['id' => 'u.id', 'username' => 'u.username', 'number' => 'u.number'],
                 ['u.name', 'u.username', 'u.number', 'u.email', 'u.givenname', 'u.surname'],
             ],
+            'degreeSessions' => [
+                'SELECT s.id, s.type, s.name, s.start_date, s.created, s.modified, '
+                . 'SUBSTR(s.instructions,1,4096) AS instructions, s.ask_bachelor_university, s.ask_second_examiners '
+                . 'FROM degree_sessions s',
+                ['id' => 's.id', 'type' => 's.type'], ['s.name'],
+            ],
+            'thesisDefenses' => [
+                'SELECT td.id, td.user_id, td.degree_session_id, td.source_form_id, td.phone, td.enrollment_year, '
+                . 'td.bachelor_university, td.bachelor_degree, SUBSTR(td.title,1,4096) AS title, '
+                . 'SUBSTR(td.proposed_second_examiners,1,4096) AS proposed_second_examiners, td.public, td.state, '
+                . 'td.scheduled_at, td.venue, td.submitted_at, td.managed_at, td.created, td.modified '
+                . 'FROM thesis_defenses td',
+                ['id' => 'td.id', 'userId' => 'td.user_id', 'degreeSessionId' => 'td.degree_session_id',
+                    'sourceFormId' => 'td.source_form_id', 'state' => 'td.state', 'venue' => 'td.venue', 'public' => 'td.public'],
+                ['td.title','td.venue'],
+            ],
+            'thesisAdvisors' => [
+                'SELECT a.id, a.thesis_defense_id, a.name, a.email FROM thesis_defense_advisors a',
+                ['id' => 'a.id', 'thesisDefenseId' => 'a.thesis_defense_id'], [],
+            ],
+            'thesisAttachments' => [
+                'SELECT a.id, a.thesis_defense_id, a.filename, a.mimetype, a.created FROM thesis_defense_attachments a',
+                ['id' => 'a.id', 'thesisDefenseId' => 'a.thesis_defense_id'], [],
+            ],
             'documents' => [
                 'SELECT a.id, a.user_id, a.owner_id, a.filename, a.mimetype, a.created, '
                 . 'SUBSTR(a.comment,1,4096) AS comment, CASE WHEN LENGTH(a.comment)>4096 THEN 1 ELSE 0 END AS comment_truncated '
@@ -163,7 +190,7 @@ final class RecordQueries
             'courseTags', 'courseGroups' => 'examId',
             'groupCourses' => 'groupId',
             'compulsoryExams', 'compulsoryGroups', 'freeChoiceExams' => 'curriculumId',
-            'formAttachments' => 'formId', default => null,
+            'thesisAttachments', 'thesisAdvisors' => 'thesisDefenseId', 'formAttachments' => 'formId', default => null,
         };
         $batchKey = $args['_batchKey'] ?? null;
         $batchIds = $args['_batchIds'] ?? null;
@@ -241,10 +268,20 @@ final class RecordQueries
         ] : (in_array($dataset, ['documents', 'proposalAttachments', 'formAttachments'], true) ? [
             'createdSince' => ['a.created', '>='], 'createdBefore' => ['a.created', '<'],
         ] : []);
+        if ($dataset === 'degreeSessions') {
+            $dateFilters = ['startSince' => ['s.start_date', '>='], 'startBefore' => ['s.start_date', '<']];
+        } elseif ($dataset === 'thesisDefenses') {
+            $dateFilters = ['scheduledSince' => ['td.scheduled_at', '>='], 'scheduledBefore' => ['td.scheduled_at', '<'],
+                'submittedSince' => ['td.submitted_at', '>='], 'submittedBefore' => ['td.submitted_at', '<']];
+        }
         foreach ($dateFilters as $key => [$column, $operator]) {
             if (isset($args[$key])) {
                 $conditions[] = "$column $operator :$key";
                 $params[$key] = self::date($args[$key]);
+                if ($dataset === 'degreeSessions') {
+                    // Date-only column, especially SQLite where date strings compare lexically.
+                    $params[$key] = substr($params[$key], 0, 10);
+                }
                 $types[$key] = 'string';
             }
         }
@@ -314,6 +351,40 @@ final class RecordQueries
         return $single ? ($rows[0] ?? null) : [
             'rows' => array_slice($rows, 0, $limit), 'truncated' => count($rows) > $limit,
         ];
+    }
+
+    /** Admin view following the public schedule's name/public flag and room grouping. */
+    private function schedule(string $day): array
+    {
+        if (!preg_match('/\A\d{4}-\d{2}-\d{2}\z/D', $day)) {
+            throw new InvalidArgumentException('Use YYYY-MM-DD.');
+        }
+        self::date($day);
+        $timezone = new \DateTimeZone((string)\Cake\Core\Configure::read('Caps.timezone', 'UTC'));
+        $rows = $this->connection->execute(
+            "SELECT td.id, td.scheduled_at, td.venue, td.public, u.name, u.number, s.type FROM thesis_defenses td "
+            . "JOIN degree_sessions s ON s.id=td.degree_session_id JOIN users u ON u.id=td.user_id "
+            . "WHERE s.start_date=:day AND td.state='approved' AND td.scheduled_at IS NOT NULL AND td.venue IS NOT NULL "
+            . 'ORDER BY td.scheduled_at,td.id LIMIT 501', ['day' => $day], ['day' => 'string']
+        )->fetchAll('assoc');
+        if (count($rows) > 500) {
+            throw new InvalidArgumentException('Schedule exceeds the 500-event bound.');
+        }
+        $rooms = [];
+        foreach ($rows as $row) {
+            $scheduled = (new \DateTimeImmutable((string)$row['scheduled_at'], new \DateTimeZone('UTC')))->setTimezone($timezone);
+            $room = trim((string)$row['venue']);
+            if ($room === '' || $scheduled->format('Y-m-d') !== $day) {
+                continue;
+            }
+            $public = in_array($row['public'], [true,1,'1','t','true'], true);
+            $name = $public ? trim((string)$row['name']) : '';
+            $rooms[$room][] = ['name' => $name !== '' ? $name : (string)$row['number'],
+                'time' => $scheduled->format('H:i'), 'scheduledAt' => $scheduled->format(DATE_ATOM),
+                'type' => $row['type'] === 'bachelor' ? 'LT' : 'LM'];
+        }
+        ksort($rooms, SORT_NATURAL | SORT_FLAG_CASE);
+        return array_map(static fn ($room, $events) => ['room' => (string)$room, 'events' => $events], array_keys($rooms), $rooms);
     }
 
     private static function date(string $value): string

@@ -163,10 +163,55 @@ final class RecordSchema
                 'chosenFreeChoiceExams' => self::child($freePage, 'chosenFreeChoiceExams', 'proposalId', $cursor, $batch),
             ]]);
         $proposalPage = self::page($proposal);
+        $sessionType = new EnumType(['name' => 'DegreeSessionType', 'values' => [
+            'BACHELOR' => ['value' => 'bachelor'], 'MASTER' => ['value' => 'master'],
+        ]]);
+        $sessionDetail = $defenseDetail = $defensePage = null;
+        $sessionDetail = new ObjectType(['name' => 'DegreeSession', 'fields' => static function () use (
+            &$defensePage, $sessionType, $batch, $cursor
+        ) {
+            return self::columns(['id'], ['name','startDate','created','modified','instructions'],
+                ['askBachelorUniversity','askSecondExaminers']) + [
+                'type' => $sessionType,
+                'thesisDefenses' => self::child($defensePage, 'thesisDefenses', 'degreeSessionId', $cursor, $batch),
+            ];
+        }]);
+        $sessionPage = self::page($sessionDetail);
+        $advisor = new ObjectType(['name' => 'ThesisDefenseAdvisor',
+            'fields' => self::columns(['id','thesisDefenseId'], ['name','email'])]);
+        $advisorPage = self::page($advisor);
+        $thesisAttachment = new ObjectType(['name' => 'ThesisDefenseAttachment', 'fields' =>
+            self::columns(['id','thesisDefenseId'], ['filename','mimetype','created']) + [
+                'downloadPath' => ['type' => Type::nonNull(Type::string()),
+                    'resolve' => static fn ($row) => '/thesis-defenses/attachment/' . (int)$row['id']],
+            ]]);
+        $thesisAttachmentPage = self::page($thesisAttachment);
+        $formSummary = new ObjectType(['name' => 'FormSummary', 'fields' =>
+            self::columns(['id','userId','formTemplateId'], ['templateName','state','dateSubmitted'])]);
+        $defenseDetail = new ObjectType(['name' => 'ThesisDefense', 'fields' =>
+            self::columns(['id','userId','degreeSessionId','sourceFormId','enrollmentYear'],
+                ['phone','bachelorUniversity','bachelorDegree','title','proposedSecondExaminers','state',
+                    'scheduledAt','venue','submittedAt','managedAt','created','modified'], ['public']) + [
+                'student' => self::reference($userSummary, 'user', 'user_id', $batch),
+                'degreeSession' => self::reference($sessionDetail, 'degreeSession', 'degree_session_id', $batch),
+                'sourceForm' => self::reference($formSummary, 'form', 'source_form_id', $batch),
+                'advisors' => self::child($advisorPage, 'thesisAdvisors', 'thesisDefenseId', $cursor, $batch),
+                'attachments' => self::child($thesisAttachmentPage, 'thesisAttachments', 'thesisDefenseId', $cursor, $batch),
+            ]]);
+        $defensePage = self::page($defenseDetail);
+        $defenseFilters = ['userId' => Type::int(), 'degreeSessionId' => Type::int(), 'sourceFormId' => Type::int(),
+            'state' => Type::string(), 'venue' => Type::string(), 'public' => Type::boolean(),
+            'search' => Type::string(), 'scheduledSince' => Type::string(), 'scheduledBefore' => Type::string(),
+            'submittedSince' => Type::string(), 'submittedBefore' => Type::string()];
+        $scheduleEvent = new ObjectType(['name' => 'DegreeScheduleEvent', 'fields' =>
+            ['name' => Type::string(), 'time' => Type::string(), 'scheduledAt' => Type::string(), 'type' => Type::string()]]);
+        $scheduleRoom = new ObjectType(['name' => 'DegreeScheduleRoom', 'fields' =>
+            ['room' => Type::string(), 'events' => Type::listOf($scheduleEvent)]]);
         $form = new ObjectType(['name' => 'Form', 'fields' =>
             self::columns(['id', 'userId', 'formTemplateId'],
                 ['templateName', 'state', 'modified', 'dateSubmitted', 'dateManaged'])
             + [
+                'thesisDefenses' => self::child($defensePage, 'thesisDefenses', 'sourceFormId', $cursor, $batch),
                 'attachments' => self::child($faPage, 'formAttachments', 'formId', $attachmentCursor, $batch),
                 'dataJson' => [
                     'type' => Type::string(),
@@ -183,6 +228,8 @@ final class RecordSchema
         $user = new ObjectType(['name' => 'UserProfile', 'fields' =>
             self::columns(['id'], ['username', 'name', 'givenname', 'surname', 'number', 'email'], ['admin', 'supervisor'])
             + [
+                'thesisDefenses' => self::child($defensePage, 'thesisDefenses', 'userId',
+                    array_diff_key($defenseFilters, ['userId' => true]) + $cursor, $batch),
                 'documents' => self::child($documentPage, 'documents', 'userId',
                     array_diff_key($documentFilters, ['userId' => true]) + $cursor, $batch),
                 'proposals' => self::child($proposalPage, 'proposals', 'userId',
@@ -237,6 +284,13 @@ final class RecordSchema
             'users' => [self::page($user), ['username' => Type::string(), 'number' => Type::string(),
                 'search' => Type::string()] + $cursor, 'User profiles; search name, username, number or email.'],
             'opinionRequests' => [$opinionPage, ['proposalId' => Type::nonNull(Type::int())] + $cursor, 'Requests for opinions (not completed opinions), without access secrets.'],
+            'degreeSession' => [$sessionDetail, ['id' => Type::nonNull(Type::int())], 'Degree session by ID.'],
+            'degreeSessions' => [$sessionPage, ['type' => $sessionType, 'search' => Type::string(),
+                'startSince' => Type::string(), 'startBefore' => Type::string()] + $cursor, 'Historical and future degree sessions.'],
+            'thesisDefense' => [$defenseDetail, ['id' => Type::nonNull(Type::int())], 'Thesis defense request by ID.'],
+            'thesisDefenses' => [$defensePage, $defenseFilters + $cursor, 'Thesis defense requests.'],
+            'thesisAttachment' => [$thesisAttachment, ['id' => Type::nonNull(Type::int())], 'Thesis attachment metadata.'],
+            'degreeSchedule' => [Type::listOf($scheduleRoom), ['day' => Type::nonNull(Type::string())], 'Schedule by date with the public-name rule; admin only.'],
             'document' => [$document, ['id' => Type::nonNull(Type::int())], 'Student document metadata by ID.'],
             'documents' => [$documentPage, $documentFilters + $cursor, 'Student document metadata.'],
             'proposalAttachment' => [$proposalAttachment, ['id' => Type::nonNull(Type::int())], 'Proposal attachment metadata by ID.'],
