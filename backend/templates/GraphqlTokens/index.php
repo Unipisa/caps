@@ -100,7 +100,7 @@ document.getElementById('copy-graphql-token').addEventListener('click', async fu
   -H "Content-Type: application/json" \
   -d '{"query":"{ apiVersion }"}'</code></pre>
 <p>Risposta attesa: <code>{"data":{"apiVersion":"1"}}</code></p>
-<p>Le analisi richiedono anche la configurazione del database analitico in sola lettura.
+<p>Le analisi richiedono anche la configurazione della connessione analitica, che può usare le credenziali del database di CAPS oppure un utente dedicato in sola lettura.
     Consulta la <a href="https://github.com/Unipisa/caps/blob/graphql-mcp/docs/graphql.md" rel="noreferrer">documentazione GraphQL</a>.</p>
 <h3 class="h5">MCP / ChatGPT</h3>
 <p>Il server MCP nativo e l'autenticazione OAuth sono ancora in sviluppo. Il token GraphQL non è
