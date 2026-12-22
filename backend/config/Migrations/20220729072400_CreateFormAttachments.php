@@ -21,7 +21,7 @@
  * Foundation. See https://cakephp.org/ for further details.
  */
 use Migrations\BaseMigration;
-use Phinx\Db\Adapter\MysqlAdapter;
+use Migrations\Db\Adapter\MysqlAdapter;
 
 class CreateFormAttachments extends BaseMigration
 {

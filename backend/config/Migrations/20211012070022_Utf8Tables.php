@@ -48,7 +48,7 @@ class Utf8Tables extends BaseMigration
             foreach ($tables as $table) 
             {
                 echo "Converting table $table to utf8mb4 ... ";
-                $conn->query("ALTER table `$table` CONVERT TO CHARACTER SET utf8mb4");
+                $conn->execute("ALTER table `$table` CONVERT TO CHARACTER SET utf8mb4");
                 echo "done\n";
             }
         }
