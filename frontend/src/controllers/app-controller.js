@@ -1,6 +1,6 @@
 import jQuery from 'jquery';
 import CapsAttachment from '../modules/attachment';
-import ClassicEditor from '@ckeditor/ckeditor5-build-classic';
+import createEditor from '../modules/html-editor';
 
 import 'bootstrap-select';
 
@@ -35,11 +35,7 @@ class CapsAppController {
 
     setupCKEditor() {
         for (const el of document.getElementsByClassName('caps-settings-html')) {
-            ClassicEditor
-                .create(el, {
-                    toolbar: [ 'undo', 'redo', '|', 'bold', 'italic', 'link',
-                                'bulletedList', 'numberedList',  ]
-                })
+            createEditor(el)
                 .catch(error => {
                     console.log('CAPS::CKEditor Error while loading the CKEditor component:');
                     console.error(error);
