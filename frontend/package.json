@@ -15,7 +15,7 @@
     "graphiql": "3.9.0",
     "graphql": "16.15.0",
     "jquery-easing": "0.0.1",
-    "moment": "^2.29.4",
+    "moment": "^2.31.0",
     "react": "^17.0.2",
     "react-bootstrap": "^2.2.3",
     "react-csv": "^2.2.2",
