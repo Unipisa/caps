@@ -80,7 +80,7 @@ class CompulsoryGroupsController extends AppController
             }
         }
 
-        $this->Flash->error(Utils::error_to_string($compulsory_group->errors()));
+        $this->Flash->error(Utils::error_to_string($compulsory_group->getErrors()) ?: __('Cancellazione non riuscita'));
 
         return $this->redirect(["action" => "edit", "controller" => "Curricula", $curriculum_id]);
     }

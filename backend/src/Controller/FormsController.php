@@ -123,7 +123,7 @@ class FormsController extends AppController
                 }
                 return $this->redirect([ 'controller' => 'users', 'action' => 'view' ]);
             } else {
-                foreach ($form->errors() as $field => $errors) {
+                foreach ($form->getErrors() as $field => $errors) {
                     foreach ($errors as $error) {
                         $this->Flash->error('Errore nel campo "' . $field . '" del modulo: ' . $error);
                     }

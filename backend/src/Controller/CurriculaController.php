@@ -154,7 +154,7 @@ class CurriculaController extends AppController
                 return $this->redirect(['action' => 'view', $curriculum['id']]);
             } else {
                 $this->Flash->error(__('Errore: curriculum non aggiornato.'));
-                $this->Flash->error(Utils::error_to_string($curriculum->errors()));
+                $this->Flash->error(Utils::error_to_string($curriculum->getErrors()));
             }
         }
 
@@ -222,7 +222,7 @@ class CurriculaController extends AppController
             if ($this->Curricula->delete($curriculum)) {
                 return true;
             } else {
-                $this->flash->error(__('Cancellazione del curriculum non riuscita'));
+                $this->Flash->error(__('Cancellazione del curriculum non riuscita'));
             }
         } else {
             $this->Flash->error(__(

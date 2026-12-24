@@ -1,0 +1,211 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Test\TestCase\Controller;
+
+use App\Caps\Utils;
+use Cake\Datasource\EntityInterface;
+use Cake\Event\EventInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
+
+/**
+ * Regression tests for code that relied on methods removed from recent CakePHP versions.
+ */
+class CakeMigrationTest extends MyIntegrationTestCase
+{
+    public array $fixtures = [
+        'app.Users', 'app.Settings', 'app.Degrees', 'app.Curricula', 'app.Groups', 'app.Exams',
+        'app.ExamsGroups', 'app.Tags', 'app.TagsExams', 'app.CompulsoryGroups', 'app.CompulsoryExams',
+        'app.FreeChoiceExams', 'app.Forms', 'app.FormTemplates', 'app.Proposals', 'app.Logs',
+    ];
+
+    public function setUp(): void
+    {
+        parent::setUp();
+
+        // A later migration changes these columns to datetime only on MySQL, see RecordSecurityTest
+        $schema = $this->getTableLocator()->get('Forms')->getSchema();
+        foreach (['modified', 'date_submitted', 'date_managed'] as $field) {
+            $schema->setColumnType($field, 'datetime');
+        }
+    }
+
+    private function create(string $table, array $data): EntityInterface
+    {
+        $table = $this->getTableLocator()->get($table);
+        $entity = $table->newEmptyEntity();
+        foreach ($data as $field => $value) {
+            $entity->set($field, $value);
+        }
+
+        return $table->saveOrFail($entity);
+    }
+
+    /** Create a degree with one record for each kind of children. */
+    private function degree(): array
+    {
+        $degree = $this->create('Degrees', [
+            'name' => 'Matematica', 'academic_year' => 2024, 'years' => 3, 'enabled' => true, 'enable_sharing' => 1,
+        ]);
+        $exam = $this->create('Exams', ['name' => 'Algebra', 'code' => 'A1', 'sector' => 'MAT/02', 'credits' => 6]);
+        $group = $this->create('Groups', ['name' => 'G', 'degree_id' => $degree->id]);
+        $this->getTableLocator()->get('Groups')->Exams->link($group, [$exam]);
+        $curriculum = $this->create('Curricula', [
+            'name' => 'C', 'degree_id' => $degree->id, 'notes' => '', 'credits_per_year' => '60,50,70',
+        ]);
+        $row = ['curriculum_id' => $curriculum->id, 'year' => 1, 'position' => 1];
+        $compulsoryGroup = $this->create('CompulsoryGroups', $row + ['group_id' => $group->id]);
+        $compulsoryExam = $this->create('CompulsoryExams', $row + ['exam_id' => $exam->id]);
+        $this->create('FreeChoiceExams', $row + ['group_id' => $group->id]);
+        $this->create('FreeChoiceExams', $row + ['group_id' => null]);
+        $degrees = $this->getTableLocator()->get('Degrees');
+        $degrees->updateAll(['default_group_id' => $group->id], ['id' => $degree->id]);
+
+        return [$degree->id, $exam->id, $compulsoryGroup->id, $compulsoryExam->id];
+    }
+
+    private function load(array $conditions): array
+    {
+        return $this->getTableLocator()->get('Degrees')->find()->where($conditions)->contain([
+            'Groups.Exams', 'Curricula.CompulsoryGroups', 'Curricula.CompulsoryExams', 'Curricula.FreeChoiceExams',
+        ])->firstOrFail()->toArray();
+    }
+
+    private function postAsAdmin(string $url, array $data = []): void
+    {
+        $this->adminSession();
+        $this->enableCsrfToken();
+        $this->enableRetainFlashMessages();
+        $this->post($url, $data);
+    }
+
+    private function flash(): string
+    {
+        return implode("\n", array_column($this->_flashMessages['flash'] ?? [], 'message'));
+    }
+
+    /** Make deletions or saves on a table fail. */
+    private function refuse(string $table, string $event): void
+    {
+        $this->getTableLocator()->get($table)->getEventManager()->on($event, function (EventInterface $event) {
+            $event->stopPropagation();
+            $event->setResult(false);
+        });
+    }
+
+    public function testCloneDegreeCreatesIndependentCopy(): void
+    {
+        [$id, $examId] = $this->degree();
+        $before = $this->load(['Degrees.id' => $id]);
+
+        $this->postAsAdmin('/degrees', ['clone' => '1', 'year' => '2030', 'selection' => [$id]]);
+
+        $this->assertRedirect('/degrees');
+        $this->assertEquals($before, $this->load(['Degrees.id' => $id]));
+
+        $copy = $this->load(['Degrees.academic_year' => 2030]);
+        $this->assertNotSame($id, $copy['id']);
+        $this->assertSame('Matematica', $copy['name']);
+        $this->assertFalse($copy['enabled']);
+        $this->assertCount(1, $copy['groups']);
+        $group = $copy['groups'][0];
+        $this->assertNotSame($before['groups'][0]['id'], $group['id']);
+        $this->assertSame([$examId], array_column($group['exams'], 'id'));
+        $this->assertSame($group['id'], $copy['default_group_id']);
+
+        $this->assertCount(1, $copy['curricula']);
+        $curriculum = $copy['curricula'][0];
+        $this->assertNotSame($before['curricula'][0]['id'], $curriculum['id']);
+        $this->assertSame('60,50,70', $curriculum['credits_per_year']);
+        $this->assertSame([$group['id']], array_column($curriculum['compulsory_groups'], 'group_id'));
+        $this->assertSame([$examId], array_column($curriculum['compulsory_exams'], 'exam_id'));
+        $this->assertEqualsCanonicalizing(
+            [$group['id'], null],
+            array_column($curriculum['free_choice_exams'], 'group_id')
+        );
+    }
+
+    public function testStudentsSeeEnabledFormTemplatesOnly(): void
+    {
+        $templates = $this->getTableLocator()->get('FormTemplates');
+        $templates->updateAll(['enabled' => true], ['id' => 1]);
+        $this->studentSession();
+        $this->get('/form-templates/view/1');
+        $this->assertResponseOk();
+
+        $templates->updateAll(['enabled' => false], ['id' => 1]);
+        $this->get('/form-templates/view/1');
+        $this->assertResponseCode(404);
+
+        $this->adminSession();
+        $this->get('/form-templates/view/1');
+        $this->assertResponseOk();
+    }
+
+    public function testInvalidExamUploadReportsErrors(): void
+    {
+        $count = $this->getTableLocator()->get('Exams')->find()->count();
+        $this->postAsAdmin('/exams', ['payload' => json_encode([
+            ['name' => 'Bad', 'code' => 'B', 'sector' => 'M', 'credits' => 'x'],
+        ])]);
+
+        $this->assertRedirect('/exams');
+        $this->assertStringContainsString('credits', $this->flash());
+        $this->assertSame($count, $this->getTableLocator()->get('Exams')->find()->count());
+    }
+
+    public static function failingSaves(): array
+    {
+        return [
+            ['Curricula', '/curricula/edit', ['name' => 'x', 'degree_id' => 1], 'curriculum non aggiornato'],
+            ['FormTemplates', '/form-templates/edit', ['name' => 'x', 'text' => 'x'], 'modulo non aggiornato'],
+            ['Groups', '/groups/edit', ['name' => 'x', 'degree_id' => 1], 'gruppo non creato'],
+        ];
+    }
+
+    #[DataProvider('failingSaves')]
+    public function testFailedSavesShowTheFormAgain(string $table, string $url, array $data, string $message): void
+    {
+        $this->refuse($table, 'Model.beforeSave');
+        $this->postAsAdmin($url, $data);
+
+        $this->assertResponseOk();
+        $this->assertResponseContains($message);
+    }
+
+    public function testInvalidFormReportsErrors(): void
+    {
+        $this->refuse('Forms', 'Model.beforeSave');
+        $this->studentSession();
+        $this->enableCsrfToken();
+        $this->post('/forms/edit', ['form_template_id' => 1, 'data' => '{}', 'action' => 'save']);
+
+        $this->assertResponseCode(302);
+    }
+
+    public function testFailedDeletionsReportErrors(): void
+    {
+        [, , $groupId, $examId] = $this->degree();
+        foreach (['CompulsoryGroups' => $groupId, 'CompulsoryExams' => $examId] as $table => $id) {
+            $this->refuse($table, 'Model.beforeDelete');
+            $url = $table === 'CompulsoryGroups' ? '/compulsory-groups' : '/compulsory-exams';
+            $this->postAsAdmin("$url/delete/$id");
+            $this->assertResponseCode(302);
+            $this->assertStringContainsString('Cancellazione non riuscita', $this->flash());
+            $this->assertTrue($this->getTableLocator()->get($table)->exists(['id' => $id]));
+        }
+
+        $unused = $this->create('Curricula', [
+            'name' => 'U', 'degree_id' => 1, 'notes' => '', 'credits_per_year' => '60',
+        ]);
+        $this->refuse('Curricula', 'Model.beforeDelete');
+        $this->postAsAdmin('/curricula/delete/' . $unused->id);
+        $this->assertStringContainsString('Cancellazione del curriculum non riuscita', $this->flash());
+    }
+
+    public function testErrorsAreFlattened(): void
+    {
+        $this->assertSame("a\nb", Utils::error_to_string(['x' => ['r' => 'a'], 'y' => [0 => ['z' => ['r' => 'b']]]]));
+        $this->assertSame('', Utils::error_to_string([]));
+    }
+}

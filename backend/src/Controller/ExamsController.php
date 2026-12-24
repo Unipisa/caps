@@ -81,7 +81,7 @@ class ExamsController extends AppController
                 } else {
                     // collect error messages
                     foreach ($new_exams as $exam) {
-                        foreach ($exam->errors() as $field => $errors) {
+                        foreach ($exam->getErrors() as $field => $errors) {
                             foreach ($errors as $error) {
                                 $this->Flash->error('Errore nel campo "' . $field . '" dell\'esame "' . $exam['name'] . '" ' . $error);
                             }
