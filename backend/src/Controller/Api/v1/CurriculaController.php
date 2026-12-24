@@ -12,11 +12,7 @@ class CurriculaController extends RestController {
     public $allowedFilters = [ 'degree_id' => Integer::class ];
 
     public function index() {
-        $c = $this->Curricula->find('all', [
-		'contains' => CurriculaController::$associations,
-                'order' => [ 'Curricula.name' => 'ASC' ]
-
-        ]);
+        $c = $this->Curricula->find('all', order: [ 'Curricula.name' => 'ASC' ]);
 
         $c = $this->applyFilters($c);
 
@@ -25,9 +21,7 @@ class CurriculaController extends RestController {
 
     public function get($id) {
         try {
-            $c = $this->Curricula->get($id, [
-                'contain' => CurriculaController::$associations
-            ]);
+            $c = $this->Curricula->get($id, contain: CurriculaController::$associations);
         }
         catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound);

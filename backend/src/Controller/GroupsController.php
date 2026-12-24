@@ -175,9 +175,7 @@ class GroupsController extends AppController
                 order: ['Exams.name' => 'ASC']
             )
         );
-        $this->set('degrees', $this->Groups->Degrees->find(
-            'list',
-            ['order' => ['Degrees.academic_year' => 'DESC']]));
+        $this->set('degrees', $this->Groups->Degrees->find('list', order: ['Degrees.academic_year' => 'DESC']));
     }
 
     public function delete($id = null)

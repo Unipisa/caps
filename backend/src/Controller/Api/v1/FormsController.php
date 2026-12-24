@@ -35,8 +35,7 @@ class FormsController extends RestController {
     public function index() {
         $query = $this->request->getQuery();
 
-        $forms = $this->Forms->find('all', 
-            [ 'contain' => FormsController::$associations ]);
+        $forms = $this->Forms->find('all', contain: FormsController::$associations);
 
         $forms = $this->applyDataDateFilter($forms);
         $forms = $this->applyFilters($forms);
@@ -96,7 +95,7 @@ class FormsController extends RestController {
 
     public function get($id) {
         try {
-            $form = $this->Forms->get($id, [ 'contain' => FormsController::$associations ]);
+            $form = $this->Forms->get($id, contain: FormsController::$associations);
             $form['data'] = json_decode($form['data']);
         }
         catch (\Exception $e) {
@@ -132,7 +131,7 @@ class FormsController extends RestController {
     }
 
     public function patch($id) {
-        $form = $this->Forms->get($id, ['contain' => self::$associations]);
+        $form = $this->Forms->get($id, contain: self::$associations);
 
         if (!$this->user['admin'] && $this->user['id'] != $form['user_id']) {
             $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot edit this form.');
@@ -195,7 +194,7 @@ class FormsController extends RestController {
     function share($id) {
         error_log("share form ".$id);
         try {
-            $form = $this->Forms->get($id, [ 'contain' => array_merge(FormsController::$associations, [ 'FormAuths' ]) ]);
+            $form = $this->Forms->get($id, contain: array_merge(FormsController::$associations, [ 'FormAuths' ]));
             $form['data_expanded'] = json_decode($form['data']);
         } catch (\Exception $e) {
             $this->log($e);

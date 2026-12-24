@@ -9,6 +9,10 @@ use Cake\Database\Expression\QueryExpression;
 
 class DashboardController extends RestController
 {
+    protected $Proposals;
+    protected $Forms;
+    protected $ThesisDefenses;
+
     public function initialize(): void
     {
         parent::initialize();

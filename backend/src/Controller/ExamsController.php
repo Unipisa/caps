@@ -161,9 +161,7 @@ class ExamsController extends AppController
             throw new NotFoundException(__('Richiesta non valida: manca l\'id.'));
         }
 
-        $exam = $this->Exams->get($id, [
-            'contain' => 'Tags'
-        ]);
+        $exam = $this->Exams->get($id, contain: 'Tags');
 
         $this->set('exam', $exam);
         $_serialize = [ 'exam' ];

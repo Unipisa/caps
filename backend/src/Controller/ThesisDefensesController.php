@@ -78,13 +78,14 @@ class ThesisDefensesController extends AppController
             }
         }
 
-        $sessions = $this->ThesisDefenses->DegreeSessions->find('list', [
-            'keyField' => 'id',
-            'valueField' => function ($session) {
+        $sessions = $this->ThesisDefenses->DegreeSessions->find(
+            'list',
+            keyField: 'id',
+            valueField: function ($session) {
                 return \App\Model\Entity\DegreeSession::TYPES[$session->type] . ' — ' . $session->name . ' (' . $session->start_date->format('d/m/Y') . ')';
-            },
-        ])->where(['DegreeSessions.start_date >=' => date('Y-m-d')])
-          ->order(['DegreeSessions.start_date' => 'ASC']);
+            }
+        )->where(['DegreeSessions.start_date >=' => date('Y-m-d')])
+          ->orderBy(['DegreeSessions.start_date' => 'ASC']);
         $this->set(compact('defense', 'sessions'));
     }
 
@@ -121,9 +122,7 @@ class ThesisDefensesController extends AppController
 
     public function attachment($id)
     {
-        $attachment = $this->ThesisDefenses->ThesisDefenseAttachments->get($id, [
-            'contain' => ['ThesisDefenses'],
-        ]);
+        $attachment = $this->ThesisDefenses->ThesisDefenseAttachments->get($id, contain: ['ThesisDefenses']);
         $this->assertCanView($attachment->thesis_defense);
         $this->response = $this->response
             ->withType($attachment->mimetype)
@@ -134,10 +133,10 @@ class ThesisDefensesController extends AppController
 
     private function getDefense($id)
     {
-        return $this->ThesisDefenses->get($id, ['contain' => [
+        return $this->ThesisDefenses->get($id, contain: [
             'Users', 'DegreeSessions',
             'ThesisDefenseAdvisors', 'ThesisDefenseAttachments',
-        ]]);
+        ]);
     }
 
     private function assertCanView($defense): void

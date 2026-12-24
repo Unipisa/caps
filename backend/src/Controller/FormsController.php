@@ -165,7 +165,7 @@ class FormsController extends AppController
         if (!$id) {
             throw new NotFoundException(__('Richiesta non valida: manca l\'id.'));
         }
-        $form = $this->Forms->get($id, ['contain' => ['FormTemplates', 'Users']]);
+        $form = $this->Forms->get($id, contain: ['FormTemplates', 'Users']);
 
         if (! $this->canView($this->user, $form)) {
             throw new ForbiddenException();
@@ -184,7 +184,7 @@ class FormsController extends AppController
             throw new NotFoundException();
         }
 
-        $form = $this->Forms->get($id, ['contain' => [ 'Users' ]]);
+        $form = $this->Forms->get($id, contain: [ 'Users' ]);
 
         // Check that the user matches, otherwise he/she may not be allowed to see, let alone delete
         // the given form.
@@ -208,9 +208,7 @@ class FormsController extends AppController
 
     private function get_form($id)
     {
-        $form = $this->Forms->get($id, [
-            "contain" => [ 'Users', 'FormTemplates']
-            ]);
+        $form = $this->Forms->get($id, contain: [ 'Users', 'FormTemplates']);
         $form['data_expanded'] = json_decode($form['data']);
         return $form;
     }

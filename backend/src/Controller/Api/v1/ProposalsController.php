@@ -85,7 +85,7 @@ class ProposalsController extends RestController
 
     public function get($id) {
         try {
-            $p = $this->Proposals->get($id, [ 'contain' => array_merge(ProposalsController::$associations, [ 'ProposalAuths' ]) ]);
+            $p = $this->Proposals->get($id, contain: array_merge(ProposalsController::$associations, [ 'ProposalAuths' ]));
         }
         catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, "Proposal not found");
@@ -113,7 +113,7 @@ class ProposalsController extends RestController
     }
 
     public function patch($id) {
-        $proposal = $this->Proposals->get($id, ['contain' => self::$associations]);
+        $proposal = $this->Proposals->get($id, contain: self::$associations);
 
         if (!$this->user['admin'] && $this->user['id'] != $proposal['user_id']) {
             $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot edit this proposal.');
@@ -181,7 +181,7 @@ class ProposalsController extends RestController
         // We only get the proposal without all the associated tables, 
         // as we do not need that much data to decide wheather the proposal
         // can be deleted or not.
-        $p = $this->Proposals->get($id, [ 'contain' => [ 'Users' ] ]);
+        $p = $this->Proposals->get($id, contain: [ 'Users' ]);
 
         if (! $this->user->canDeleteProposal($p)) {
             $this->JSONResponse(ResponseCode::Forbidden, [], 'The deletion of this proposal is forbidden to the current user.');
@@ -200,7 +200,7 @@ class ProposalsController extends RestController
 
     function share($id) {
         try {
-            $proposal = $this->Proposals->get($id, [ 'contain' => array_merge(ProposalsController::$associations, [ 'ProposalAuths' ]) ]);
+            $proposal = $this->Proposals->get($id, contain: array_merge(ProposalsController::$associations, [ 'ProposalAuths' ]));
         } catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, "Proposal not found");
             return;

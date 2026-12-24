@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
 use App\Caps\Utils;
+use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -207,5 +208,47 @@ class CakeMigrationTest extends MyIntegrationTestCase
     {
         $this->assertSame("a\nb", Utils::error_to_string(['x' => ['r' => 'a'], 'y' => [0 => ['z' => ['r' => 'b']]]]));
         $this->assertSame('', Utils::error_to_string([]));
+    }
+
+    /** With debug enabled the warnings are printed before the response, and break the JSON. */
+    public function testApiDoesNotRaiseDeprecations(): void
+    {
+        [$degreeId] = $this->degree();
+        $curriculum = $this->getTableLocator()->get('Curricula')->find()->where(['degree_id' => $degreeId])->firstOrFail();
+        $proposal = $this->create('Proposals', [
+            'user_id' => 1, 'curriculum_id' => $curriculum->id, 'state' => 'submitted',
+        ]);
+        $form = $this->create('Forms', [
+            'user_id' => 1, 'form_template_id' => 1, 'state' => 'submitted', 'data' => '{}', 'template_text' => '',
+        ]);
+        $this->adminSession();
+
+        $errorConfig = Configure::read('Error');
+        Configure::write('Error.errorLevel', E_ALL);
+        Configure::write('Error.allowDuplicateDeprecations', true);
+        $deprecations = [];
+        set_error_handler(function (int $level, string $message) use (&$deprecations, &$url) {
+            $deprecations[] = $url . ': ' . strtok($message, "\n");
+
+            return true;
+        }, E_DEPRECATED | E_USER_DEPRECATED);
+
+        try {
+            foreach ([
+                'dashboard', 'proposals', "proposals/{$proposal->id}", 'forms', 'forms?_sort=id', "forms/{$form->id}",
+                'degrees', "degrees/$degreeId", 'curricula', "curricula/{$curriculum->id}", 'exams', 'groups', 'logs',
+                'form_templates', 'users/1', 'status',
+            ] as $path) {
+                $url = "/api/v1/$path";
+                $this->get($url);
+                $this->assertResponseOk($url);
+                $this->assertJson((string)$this->_response->getBody(), $url);
+            }
+        } finally {
+            restore_error_handler();
+            Configure::write('Error', $errorConfig);
+        }
+
+        $this->assertSame([], $deprecations);
     }
 }

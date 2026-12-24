@@ -19,8 +19,7 @@ class LogsController extends RestController {
     public function index() {
         $query = $this->request->getQuery();
 
-        $logs = $this->Logs->find('all', 
-            [ 'contain' => LogsController::$associations ]);
+        $logs = $this->Logs->find('all', contain: LogsController::$associations);
 
         $logs = $this->applyFilters($logs);
 
