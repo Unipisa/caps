@@ -188,12 +188,9 @@ class FormsController extends AppController
 
         // Check that the user matches, otherwise he/she may not be allowed to see, let alone delete
         // the given form.
-        if ($form['user']['id'] != $this->user['id'] && !$this->user['admin']) {
+        // Non-admin owners can only delete drafts.
+        if (! $this->user->canDeleteForm($form)) {
             throw new ForbiddenException('Utente non autorizzato a eliminare questo modulo');
-        }
-
-        if ($form['state'] != 'draft') {
-            throw new ForbiddenException('Impossibile eliminare un modulo se non è in stato \'bozza\'');
         }
 
         if ($this->Forms->delete($form)) {
