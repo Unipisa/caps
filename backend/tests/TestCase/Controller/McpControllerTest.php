@@ -101,7 +101,11 @@ final class McpControllerTest extends TestCase
         $this->get($this->authorizationUrl());
         $this->assertResponseOk();
         $this->assertResponseContains('Authorize ChatGPT');
+        // form-action also governs the redirect to the client after the decision.
+        $this->assertHeaderContains('Content-Security-Policy',
+            "form-action 'self' https://" . parse_url(self::CALLBACK, PHP_URL_HOST) . ';');
     }
+
     public function testOAuthExchangeReplayRefreshAndRevocation(): void
     {
         $config = new \App\Mcp\Configuration();

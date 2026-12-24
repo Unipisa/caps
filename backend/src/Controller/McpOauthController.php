@@ -55,6 +55,9 @@ final class McpOauthController extends Controller
                 return $this->error(403, 'access_denied');
             }
             if ($request->is('get')) {
+                // Browsers also apply form-action to the redirect that follows the form submission.
+                $callback = parse_url($config->redirectUri);
+                $callbackOrigin = 'https://' . $callback['host'] . (isset($callback['port']) ? ':' . $callback['port'] : '');
                 $csrf = h((string)$request->getAttribute('csrfToken'));
                 $safeFlow = h($flow);
                 $client = h($config->clientId);
@@ -72,7 +75,7 @@ final class McpOauthController extends Controller
 </form></main></body></html>
 HTML;
                 return $this->response->withType('html')->withStringBody($html)
-                    ->withHeader('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+                    ->withHeader('Content-Security-Policy', "default-src 'none'; form-action 'self' {$callbackOrigin}; frame-ancestors 'none'; base-uri 'none'")
                     ->withHeader('Cache-Control', 'no-store')->withHeader('Referrer-Policy', 'no-referrer');
             }
             $decision = $request->getData('decision');
