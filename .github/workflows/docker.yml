@@ -25,7 +25,11 @@ jobs:
           sudo apt-get -y install php-mbstring php-intl php-xml php-sqlite3 php-mysql php-zip php-ldap php-gd
           php8.5 composer.phar -n install
           bin/cake migrations migrate
-          php8.5 vendor/bin/phpunit --debug
+          php8.5 vendor/bin/phpunit
+      - name: Anonymization fixture tests
+        env:
+          CAPS_TEST_DOCKER: '1'
+        run: python3 -m unittest discover -s scripts/tests -v
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v2
       - name: Docker meta
@@ -48,7 +52,7 @@ jobs:
         if: >-
           github.event_name == 'push' &&
           github.repository == 'Unipisa/caps' &&
-          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop')
+          (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/graphql-mcp')
         with:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -57,7 +61,7 @@ jobs:
         if: >-
           github.event_name == 'push' &&
           github.repository == 'Unipisa/caps' &&
-          github.ref == 'refs/heads/develop'
+          (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/graphql-mcp')
         env:
           OMICRON_API_KEY: ${{ secrets.OMICRON_API_KEY_DEVELOP }}
         run: |

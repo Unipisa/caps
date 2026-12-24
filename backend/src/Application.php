@@ -23,6 +23,7 @@
 namespace App;
 
 use App\Authentication\Authenticator\AdminTokenAuthenticator;
+use App\Authentication\GraphqlAccess;
 use Authentication\AuthenticationService;
 use Authentication\AuthenticationServiceInterface;
 use Authentication\AuthenticationServiceProviderInterface;
@@ -116,7 +117,10 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
             // Add CSRF protection. Stateless Bearer-token requests are exempt.
             ->add((new SessionCsrfProtectionMiddleware())->skipCheckCallback(
                 function (ServerRequestInterface $request): bool {
-                    return AdminTokenAuthenticator::matchesRequest($request);
+                    return AdminTokenAuthenticator::matchesRequest($request)
+                        || GraphqlAccess::matchesToken($request)
+                        || (\App\Mcp\Configuration::enabled() && $request->getMethod() === 'POST'
+                            && in_array($request->getUri()->getPath(), ['/mcp', '/oauth/token'], true));
                 }
             ))
 

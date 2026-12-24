@@ -13,6 +13,8 @@
     "bootstrap": "^4.6.0",
     "bootstrap-select": "^1.13.18",
     "cross-spawn": "^7.1.1",
+    "graphiql": "3.9.0",
+    "graphql": "16.15.0",
     "jquery-easing": "0.0.1",
     "moment": "^2.29.4",
     "react": "^17.0.2",
@@ -51,12 +53,13 @@
   "scripts": {
     "test": "node --test test/*.cjs",
     "dev": "vite",
-    "js": "vite build --mode production",
-    "js:dev": "vite build --mode development",
+    "js": "vite build --mode production && vite build --config vite.explorer.config.mjs --mode production",
+    "js:dev": "vite build --mode development && vite build --config vite.explorer.config.mjs --mode development",
     "deploy": "npm run js",
     "deploy:dev": "npm run js:dev",
     "watch:dev": "vite build --mode development --watch",
-    "watch": "vite build --mode production --watch"
+    "watch": "vite build --mode production --watch",
+    "watch:explorer": "vite build --config vite.explorer.config.mjs --mode development --watch"
   },
   "keywords": [],
   "author": "",

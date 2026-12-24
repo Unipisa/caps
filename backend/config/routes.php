@@ -34,6 +34,19 @@ return function (RouteBuilder $routes) {
         $routes->connect('/', [ 'controller' => 'Users', 'action' => 'login' ]);
         $routes->connect('/users/login', [ 'controller' => 'Users', 'action' => 'login' ]);
 
+        $routes->connect('/analytics/api-access', ['controller' => 'GraphqlTokens', 'action' => 'index']);
+        $routes->connect('/analytics/explorer', ['controller' => 'GraphqlTokens', 'action' => 'explorer']);
+        $routes->connect('/api/graphql', ['controller' => 'Graphql', 'action' => 'index']);
+        $routes->connect('/api/files/{kind}/{id}', ['controller' => 'AnalyticsFiles', 'action' => 'download'])
+            ->setPass(['kind', 'id']);
+        $routes->connect('/mcp', ['controller' => 'Mcp', 'action' => 'index']);
+        $routes->connect('/oauth/authorize', ['controller' => 'McpOauth', 'action' => 'authorize']);
+        $routes->connect('/oauth/token', ['controller' => 'McpOauth', 'action' => 'token']);
+        $routes->connect('/.well-known/oauth-protected-resource/mcp', ['controller' => 'Mcp', 'action' => 'protectedResource']);
+        $routes->connect('/.well-known/oauth-protected-resource', ['controller' => 'Mcp', 'action' => 'protectedResource']);
+        $routes->connect('/.well-known/oauth-authorization-server', ['controller' => 'Mcp', 'action' => 'authorizationMetadata']);
+
+
         $routes->prefix('api/v1', function (RouteBuilder $routes) {
         $api_controllers = [ 
             'Curricula', 'Degrees', 'DegreeSessions', 'Documents', 
