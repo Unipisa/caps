@@ -25,20 +25,17 @@ class FormsControllerTest extends MyIntegrationTestCase
     public static function deletionCases(): array
     {
         $cases = [];
-        foreach (['api', 'web'] as $endpoint) {
-            foreach (['draft', 'submitted', 'approved', 'rejected'] as $state) {
-                $cases["$endpoint: owner, $state"] = [$endpoint, 1, $state, $state === 'draft'];
-                $cases["$endpoint: admin, $state"] = [$endpoint, 2, $state, true];
-                $cases["$endpoint: other student, $state"] = [$endpoint, 3, $state, false];
-            }
+        foreach (['draft', 'submitted', 'approved', 'rejected'] as $state) {
+            $cases["owner, $state"] = [1, $state, $state === 'draft'];
+            $cases["admin, $state"] = [2, $state, true];
+            $cases["other student, $state"] = [3, $state, false];
         }
         return $cases;
     }
 
     #[DataProvider('deletionCases')]
-    public function testOnlyAdminsCanDeleteNonDraftForms(
-        string $endpoint, int $userId, string $state, bool $allowed,
-    ): void {
+    public function testOnlyAdminsCanDeleteNonDraftForms(int $userId, string $state, bool $allowed): void
+    {
         $forms = $this->getTableLocator()->get('Forms');
         $forms->updateAll(['state' => $state], ['id' => 1]);
         if ($userId === 2) {
@@ -48,13 +45,9 @@ class FormsControllerTest extends MyIntegrationTestCase
         }
         $this->enableCsrfToken();
 
-        if ($endpoint === 'api') {
-            $this->delete('/api/v1/forms/1');
-        } else {
-            $this->post('/forms/delete/1');
-        }
+        $this->delete('/api/v1/forms/1');
 
-        $this->assertResponseCode($allowed ? ($endpoint === 'api' ? 200 : 302) : 403);
+        $this->assertResponseCode($allowed ? 200 : 403);
         $this->assertSame(!$allowed, $forms->exists(['id' => 1]));
     }
 

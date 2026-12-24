@@ -175,31 +175,4 @@ class FormsController extends AppController
         $_serialize = [ 'form' ];
         $this->viewBuilder()->setOption('serialize', $_serialize);
     }
-
-    public function delete($id)
-    {
-        $this->request->allowMethod(['post', 'delete']);
-
-        if (! $id) {
-            throw new NotFoundException();
-        }
-
-        $form = $this->Forms->get($id, contain: [ 'Users' ]);
-
-        // Check that the user matches, otherwise he/she may not be allowed to see, let alone delete
-        // the given form.
-        // Non-admin owners can only delete drafts.
-        if (! $this->user->canDeleteForm($form)) {
-            throw new ForbiddenException('Utente non autorizzato a eliminare questo modulo');
-        }
-
-        if ($this->Forms->delete($form)) {
-            $this->Flash->success('Modulo eliminato');
-        } else {
-            $this->log('Errore nella cancellazione del modulo con ID = ' . $form['id']);
-            $this->Flash->error('Impossibile eliminare il modulo');
-        }
-
-        return $this->redirect([ 'controller' => 'users', 'action' => 'view' ]);
-    }
 }
