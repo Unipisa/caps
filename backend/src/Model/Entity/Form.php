@@ -44,4 +44,21 @@ class Form extends Entity
         'date_managed' => true,
         'template_text' => true
     ];
+
+    /**
+     * Return the submitted data as an object.
+     *
+     * If the database has a native JSON column (MySQL) the ORM decodes its content: 'data' is then an array for
+     * the rows that contain a JSON object, and a string for those that contain a string with encoded JSON.
+     */
+    public function decodedData(): mixed
+    {
+        $data = $this->data;
+
+        if (is_string($data)) {
+            $data = json_decode($data);
+        }
+
+        return is_array($data) ? (object)$data : $data;
+    }
 }

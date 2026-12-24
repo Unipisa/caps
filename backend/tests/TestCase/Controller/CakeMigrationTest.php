@@ -5,6 +5,7 @@ namespace App\Test\TestCase\Controller;
 
 use App\Caps\Utils;
 use App\Model\Entity\Degree;
+use App\Model\Entity\Form;
 use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
@@ -258,5 +259,39 @@ class CakeMigrationTest extends MyIntegrationTestCase
         foreach ([2008 => '2008/09', 2025 => '2025/26', 2099 => '2099/00'] as $year => $expected) {
             $this->assertSame($expected, (new Degree(['academic_year' => $year]))->academic_years());
         }
+    }
+
+    /** Native JSON columns, as in MySQL, are already decoded by the ORM. */
+    public function testFormsWithNativeJsonData(): void
+    {
+        $this->getTableLocator()->get('Forms')->getSchema()->setColumnType('data', 'json');
+        $ids = [];
+        foreach ([['a' => 'x', 'l' => [1, 2]], '{"a":"x","l":[1,2]}'] as $data) {
+            $ids[] = $this->create('Forms', [
+                'user_id' => 1, 'form_template_id' => 1, 'state' => 'submitted', 'data' => $data, 'template_text' => '',
+            ])->id;
+        }
+        $this->adminSession();
+
+        $this->get('/api/v1/forms/?_limit=10&_sort=modified&_direction=desc');
+        $this->assertResponseOk();
+        $forms = json_decode((string)$this->_response->getBody(), true)['data'];
+        foreach ($ids as $id) {
+            $form = current(array_filter($forms, fn($form) => $form['id'] === $id));
+            $this->assertSame(['a' => 'x', 'l' => [1, 2]], $form['data']);
+
+            $this->get("/api/v1/forms/$id");
+            $this->assertResponseOk();
+            $form = json_decode((string)$this->_response->getBody(), true)['data'];
+            $this->assertSame(['a' => 'x', 'l' => [1, 2]], $form['data']);
+        }
+    }
+
+    public function testDecodedFormData(): void
+    {
+        $this->assertEquals((object)['a' => 1], (new Form(['data' => ['a' => 1]]))->decodedData());
+        $this->assertEquals((object)['a' => 1], (new Form(['data' => '{"a":1}']))->decodedData());
+        $this->assertEquals((object)[], (new Form(['data' => []]))->decodedData());
+        $this->assertNull((new Form(['data' => null]))->decodedData());
     }
 }

@@ -209,7 +209,7 @@ class FormsController extends AppController
     private function get_form($id)
     {
         $form = $this->Forms->get($id, contain: [ 'Users', 'FormTemplates']);
-        $form['data_expanded'] = json_decode($form['data']);
+        $form['data_expanded'] = $form->decodedData();
         return $form;
     }
 
@@ -217,7 +217,7 @@ class FormsController extends AppController
     {
         $email = new Mailer('default');
 
-        $form_data = json_decode($form['data'], true);
+        $form_data = (array)$form->decodedData();
 
         // Find the address that need to be notified in Cc, if any
         $cc_addresses = array_map(
