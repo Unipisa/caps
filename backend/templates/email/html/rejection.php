@@ -24,8 +24,8 @@ $this->extend('/email/html/proposal_base');
 ?>
 <h3>Piano di studi rifiutato</h3>
 <p>
-    Il piano di studi presentato per la <?= $proposal['curriculum']['degree']['name'] ?>,
-    <?= $settings['department'] ?>, curriculum <?= $proposal['curriculum']['name'] ?>
+    Il piano di studi presentato per la <?= h($proposal['curriculum']['degree']['name']) ?>,
+    <?= h($settings['department']) ?>, curriculum <?= h($proposal['curriculum']['name']) ?>
     è stato <strong>rifiutato</strong>. Si prega di leggere i commenti prima di sottometterne uno nuovo.
 </p>
 <p>

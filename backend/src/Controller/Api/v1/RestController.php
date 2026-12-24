@@ -143,6 +143,11 @@ class RestController extends AppController {
             }
         }
 
+        // The total is computed before checking permissions: do not disclose it in errors
+        if ($code !== ResponseCode::Ok) {
+            $this->paginationData['total'] = null;
+        }
+
         $response = [
             'data' => $data, 
             'code' => $code->value, 

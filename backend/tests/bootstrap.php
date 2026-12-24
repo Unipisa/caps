@@ -28,6 +28,11 @@ use Migrations\TestSuite\Migrator;
  */
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+// Tests run in debug mode, unless requested otherwise.
+if (getenv('DEBUG') === false) {
+    putenv('DEBUG=true');
+}
+
 require dirname(__DIR__) . '/config/bootstrap.php';
 
 $_SERVER['PHP_SELF'] = '/';

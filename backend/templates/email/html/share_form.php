@@ -24,12 +24,12 @@
     $url = $this->Url->build("/forms/view/" . $form['id'] . "?secret=" . $form_auth['secret'], [ 'fullBase' => true ]);
 ?>
 
-<h3>Richiesta di parere sul modulo <?= $form['form_template']['name'] ?></h3>
+<h3>Richiesta di parere sul modulo <?= h($form['form_template']['name']) ?></h3>
 <p>
     Ti chiediamo di prendere visione del modulo
-    sottomesso per approvazione dallo studente <?= $form['user']['name'] ?>
-    (matricola: <?= $form['user']['number'] ?>). <br>
-    <?= $settings['department'] ?>
+    sottomesso per approvazione dallo studente <?= h($form['user']['name']) ?>
+    (matricola: <?= h($form['user']['number']) ?>). <br>
+    <?= h($settings['department']) ?>
 </p>
 <p>Puoi aggiungere un commento al modulo accedendo alla seguente
    pagina utilizzando le credenziali di Ateneo: <br>

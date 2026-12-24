@@ -21,7 +21,12 @@ class ThesisDefensesController extends AppController
 
         $defense = $this->ThesisDefenses->newEmptyEntity();
         if ($this->request->is('post')) {
-            $data = $this->request->getData();
+            // Room, date and state are decided by the administrators in manage()
+            $data = array_intersect_key($this->request->getData(), array_flip([
+                'degree_session_id', 'phone', 'bachelor_university', 'bachelor_degree',
+                'enrollment_year', 'title', 'proposed_second_examiners', 'public',
+                'thesis_defense_advisors',
+            ]));
             $data['user_id'] = $this->user['id'];
             $data['state'] = 'submitted';
             $data['submitted_at'] = \Cake\I18n\DateTime::now();

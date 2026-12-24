@@ -32,12 +32,12 @@
 <h3>Richiesta di parere sul piano di studi</h3>
 <p>
     Ti chiediamo di prendere visione del piano di studi
-    sottomesso per approvazione dallo studente <?= $proposal['user']['name'] ?>
-    (matricola: <?= $proposal['user']['number'] ?>). <br>
-    Curriculum: <?= $proposal['curriculum']['name'] ?><br>
+    sottomesso per approvazione dallo studente <?= h($proposal['user']['name']) ?>
+    (matricola: <?= h($proposal['user']['number']) ?>). <br>
+    Curriculum: <?= h($proposal['curriculum']['name']) ?><br>
     Anno di immatricolazione: <?= $proposal['curriculum']['degree']->academic_years() ?><br>
-    <?= $proposal['curriculum']['degree']['name'] ?><br>
-    <?= $settings['department'] ?>
+    <?= h($proposal['curriculum']['degree']['name']) ?><br>
+    <?= h($settings['department']) ?>
 </p>
 <p>Puoi aggiungere un commento al piano di studi accedendo alla seguente
    pagina utilizzando le credenziali di Ateneo: <br>

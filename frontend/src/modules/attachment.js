@@ -1,4 +1,5 @@
 import jQuery from "jquery";
+import { escapeHtml } from "./html";
 
 /**
  * The CapsAttachment is the controller for a span.pdf-attachment element, and
@@ -27,12 +28,12 @@ class CapsAttachment {
 
         return `
       <div class='text-left'>
-        <strong>Nome:</strong> ${sig.name}<br>
+        <strong>Nome:</strong> ${escapeHtml(sig.name)}<br>
         <strong>Data firma:</strong> ${sigdate}<br>
         <strong>Firma valida fino a:</strong> ${signotafter}<br>
         <br>
-        <small><strong>Entità firmataria:</strong> ${sig.DN}</small><br>
-        <small><strong>Entità che rilascia la firma:</strong> ${sig.issuerDN}</small>
+        <small><strong>Entità firmataria:</strong> ${escapeHtml(sig.DN)}</small><br>
+        <small><strong>Entità che rilascia la firma:</strong> ${escapeHtml(sig.issuerDN)}</small>
       </div>
     `;
     }
@@ -53,7 +54,7 @@ class CapsAttachment {
                     signature_elem.setAttribute('data-toggle', 'tooltip');
 
                     signature_elem.innerHTML =
-                        `<i class="fas fa-pen-fancy mr-1"></i>${sig.name}`;
+                        `<i class="fas fa-pen-fancy mr-1"></i>${escapeHtml(sig.name)}`;
 
                     jQuery(self.el).append(signature_elem);
                     jQuery(signature_elem).popover({

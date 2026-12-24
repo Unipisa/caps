@@ -40,7 +40,7 @@
 <?= $this->fetch('content') ?>
 
 <h3>È stato aggiunto un allegato/commento al piano di studi</h3>
-<i><?= $comment ?></i>
+<i><?= nl2br(h($comment)) ?></i>
 <p>
     
 </p>

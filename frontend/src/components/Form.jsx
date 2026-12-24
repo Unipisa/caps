@@ -13,6 +13,7 @@ import CapsPage from "./CapsPage";
 import DocumentsBlock from "./DocumentsBlock";
 import restClient from '../modules/api';
 import submitForm from '../modules/form-submission';
+import { escapeHtml } from '../modules/html';
 import AdminTools from './AdminTools';
 import ShareButton from './ShareButton';
 
@@ -104,7 +105,7 @@ class Form extends CapsPage {
             'username': user['username']
         }
 
-        s = s.replace(/{\s*user\.([A-Za-z_]*)\s*}/g, (match, s) => user_data[s]);
+        s = s.replace(/{\s*user\.([A-Za-z_]*)\s*}/g, (match, s) => escapeHtml(user_data[s]));
 
         return s;
     }

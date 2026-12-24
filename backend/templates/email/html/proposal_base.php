@@ -39,12 +39,12 @@
 <?= $this->fetch('content') ?>
 
 <p>
-    Nome e cognome: <?= $proposal['user']['name'] ?><br>
-    Matricola: <?= $proposal['user']['number'] ?><br>
-    Curriculum: <?= $proposal['curriculum']['name'] ?><br>
+    Nome e cognome: <?= h($proposal['user']['name']) ?><br>
+    Matricola: <?= h($proposal['user']['number']) ?><br>
+    Curriculum: <?= h($proposal['curriculum']['name']) ?><br>
     Anno di immatricolazione: <?= $proposal['curriculum']['degree']->academic_years() ?><br>
-    <?= $proposal['curriculum']['degree']['name'] ?><br>
-    <?= $settings['department'] ?><br>
+    <?= h($proposal['curriculum']['degree']['name']) ?><br>
+    <?= h($settings['department']) ?><br>
 <?php
 /* At the moment we do not have the information on the academic
 * year inside the database,so we guess based on the deadline. */
@@ -109,23 +109,23 @@ Anno Accademico <?= $year ?>/<?=  ($year + 1) ?><br>
                     $year_credits = $year_credits + $chosen_exam['credits'];
                     ?>
                     <tr>
-                        <td><?php echo $code ?></td>
-                        <td><?php echo $name ?>
+                        <td><?php echo h($code) ?></td>
+                        <td><?php echo h($name) ?>
                             <?php if (count($exam['tags']) > 0): ?>
                                 <div class="proposal-tag">
-                                    <?php echo $exam->tagsToString(); ?>
+                                    <?php echo h($exam->tagsToString()); ?>
                                 </div>
                             <?php endif; ?>
                         </td>
-                        <td><?php echo $sector ?></td>
-                        <td><?php echo $chosen_exam['credits']; ?></td>
+                        <td><?php echo h($sector) ?></td>
+                        <td><?php echo h($chosen_exam['credits']); ?></td>
                         <td><?php
                             $cg = $chosen_exam['compulsory_group'];
                             $ce = $chosen_exam['compulsory_exam'];
                             $cf = $chosen_exam['free_choice_exam'];
 
                             if ($cg != null) {
-                                echo $cg['group']['name'];
+                                echo h($cg['group']['name']);
                             }
                             else if ($ce != null) {
                                 echo "Obbligatorio";
@@ -141,9 +141,9 @@ Anno Accademico <?= $year ?>/<?=  ($year + 1) ?><br>
                 <?php foreach ($this_year_free_choice_exams as $exam): ?>
                     <tr>
                         <td></td>
-                        <td><?php echo $exam['name']; ?></td>
+                        <td><?php echo h($exam['name']); ?></td>
                         <td></td>
-                        <td><?php echo $exam['credits']; ?></td>
+                        <td><?php echo h($exam['credits']); ?></td>
                         <?php $year_credits = $year_credits + $exam['credits']; ?>
                     </tr>
                 <?php endforeach; ?>
