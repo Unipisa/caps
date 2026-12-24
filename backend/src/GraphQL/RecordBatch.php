@@ -9,6 +9,9 @@ use GraphQL\Type\Definition\ResolveInfo;
 /** Request-local, per-selection batched relation resolver. */
 final class RecordBatch
 {
+    /** Largest number of IDs accepted by one RecordQueries batch. */
+    private const MAX_IDS = 100;
+
     private array $pending = [];
     private array $results = [];
 
@@ -31,9 +34,12 @@ final class RecordBatch
                 if (count($ids) === 1) {
                     $this->results[$group] = [$id => ($this->read)($dataset, [$key => $id] + $args)];
                 } else {
-                    $pages = ($this->read)('batch', [
-                        'dataset' => $dataset, 'key' => $key, 'ids' => $ids, 'filters' => $args,
-                    ])['pages'];
+                    $pages = [];
+                    foreach (array_chunk($ids, self::MAX_IDS) as $chunk) {
+                        $pages += ($this->read)('batch', [
+                            'dataset' => $dataset, 'key' => $key, 'ids' => $chunk, 'filters' => $args,
+                        ])['pages'];
+                    }
                     $this->results[$group] = $single
                         ? array_map(static fn ($page) => $page['rows'][0] ?? null, $pages)
                         : $pages;

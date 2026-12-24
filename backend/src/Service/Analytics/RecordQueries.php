@@ -10,6 +10,9 @@ use InvalidArgumentException;
 /** Explicitly allowlisted, read-only record queries on the analytics connection. */
 final class RecordQueries
 {
+    private const TEXT_DATASETS = ['formData', 'formTemplateText', 'templateDefinition'];
+    public const TEXT_UNAVAILABLE = 'Form content exceeds the 32 KiB API limit or is unavailable.';
+
     public function __construct(private readonly Connection $connection)
     {
     }
@@ -37,15 +40,20 @@ final class RecordQueries
             return $this->schedule($args['day']);
         }
         if ($dataset === 'batch') {
+            if (in_array($args['dataset'], self::TEXT_DATASETS, true)) {
+                return $this->formTexts($args['dataset'], $args['ids']);
+            }
             return $this->fetch($args['dataset'], $args['filters'] + [
                 '_batchKey' => $args['key'], '_batchIds' => $args['ids'],
             ]);
         }
-        if ($dataset === 'formData' || $dataset === 'formTemplateText' || $dataset === 'templateDefinition') {
+        if (in_array($dataset, self::TEXT_DATASETS, true)) {
             return $this->formText($dataset, $args['id']);
         }
 
         $groupsTable = $this->connection->getDriver() instanceof Mysql ? '`groups`' : '"groups"';
+        // MySQL LENGTH counts bytes, while SUBSTR and the other engines count characters.
+        $characters = $this->connection->getDriver() instanceof Mysql ? 'CHAR_LENGTH' : 'LENGTH';
         $single = in_array($dataset, ['proposal', 'form', 'user', 'courseRecord', 'curriculumRecord', 'degreeRecord', 'group', 'compulsoryExam', 'compulsoryGroup', 'freeChoiceExam', 'document', 'proposalAttachment', 'formAttachment', 'degreeSession', 'thesisDefense', 'thesisAttachment', 'formTemplate'], true);
         $dataset = match ($dataset) {
             'proposal' => 'proposals', 'form' => 'forms', 'user' => 'users',
@@ -56,7 +64,7 @@ final class RecordQueries
             'proposals' => [
                 'SELECT p.id, p.user_id, p.curriculum_id, p.state, p.modified, p.submitted_date, p.approved_date, '
                 . 'c.name AS curriculum_name, d.id AS degree_id, d.name AS degree_name, d.academic_year, '
-                . 'SUBSTR(p.note, 1, 4096) AS note, CASE WHEN LENGTH(p.note) > 4096 THEN 1 ELSE 0 END AS note_truncated '
+                . 'SUBSTR(p.note, 1, 4096) AS note, CASE WHEN ' . $characters . '(p.note) > 4096 THEN 1 ELSE 0 END AS note_truncated '
                 . 'FROM proposals p LEFT JOIN curricula c ON p.curriculum_id = c.id '
                 . 'LEFT JOIN degrees d ON c.degree_id = d.id',
                 ['id' => 'p.id', 'userId' => 'p.user_id', 'curriculumId' => 'p.curriculum_id',
@@ -160,19 +168,19 @@ final class RecordQueries
             ],
             'documents' => [
                 'SELECT a.id, a.user_id, a.owner_id, a.filename, a.mimetype, a.created, '
-                . 'SUBSTR(a.comment,1,4096) AS comment, CASE WHEN LENGTH(a.comment)>4096 THEN 1 ELSE 0 END AS comment_truncated '
+                . 'SUBSTR(a.comment,1,4096) AS comment, CASE WHEN ' . $characters . '(a.comment) > 4096 THEN 1 ELSE 0 END AS comment_truncated '
                 . 'FROM documents a',
                 ['id' => 'a.id', 'userId' => 'a.user_id', 'ownerId' => 'a.owner_id'], ['a.filename', 'a.comment'],
             ],
             'proposalAttachments' => [
                 'SELECT a.id, a.proposal_id, a.user_id, a.filename, a.mimetype, a.created, '
-                . 'SUBSTR(a.comment, 1, 4096) AS comment, CASE WHEN LENGTH(a.comment) > 4096 THEN 1 ELSE 0 END AS comment_truncated '
+                . 'SUBSTR(a.comment, 1, 4096) AS comment, CASE WHEN ' . $characters . '(a.comment) > 4096 THEN 1 ELSE 0 END AS comment_truncated '
                 . 'FROM attachments a',
                 ['id' => 'a.id', 'proposalId' => 'a.proposal_id'], [],
             ],
             'formAttachments' => [
                 'SELECT a.id, a.form_id, a.user_id, a.filename, a.mimetype, a.created, '
-                . 'SUBSTR(a.comment, 1, 4096) AS comment, CASE WHEN LENGTH(a.comment) > 4096 THEN 1 ELSE 0 END AS comment_truncated '
+                . 'SUBSTR(a.comment, 1, 4096) AS comment, CASE WHEN ' . $characters . '(a.comment) > 4096 THEN 1 ELSE 0 END AS comment_truncated '
                 . 'FROM form_attachments a',
                 ['id' => 'a.id', 'formId' => 'a.form_id'], [],
             ],
@@ -227,8 +235,14 @@ final class RecordQueries
             $params[$key] = $value;
             $types[$key] = is_int($value) ? 'integer' : (is_bool($value) ? 'boolean' : 'string');
         }
-        $ids = $batchIds ?? ($args['ids'] ?? null);
-        if ($ids !== null) {
+        // A nested selection can combine its parents' batch with its own ID filter.
+        foreach ([
+            'batch' => [$filters[$batchKey ?? 'id'], $batchIds],
+            'ids' => [$filters['id'], $args['ids'] ?? null],
+        ] as $prefix => [$column, $ids]) {
+            if ($ids === null) {
+                continue;
+            }
             if (!is_array($ids) || count($ids) < 1 || count($ids) > 100) {
                 throw new InvalidArgumentException('Supply between 1 and 100 IDs.');
             }
@@ -237,11 +251,11 @@ final class RecordQueries
                 if (!is_int($id) || $id < 1) {
                     throw new InvalidArgumentException('IDs must be positive.');
                 }
-                $holders[] = ":batch$i";
-                $params["batch$i"] = $id;
-                $types["batch$i"] = 'integer';
+                $holders[] = ":$prefix$i";
+                $params["$prefix$i"] = $id;
+                $types["$prefix$i"] = 'integer';
             }
-            $conditions[] = $filters[$batchKey ?? 'id'] . ' IN (' . implode(',', $holders) . ')';
+            $conditions[] = $column . ' IN (' . implode(',', $holders) . ')';
         }
         if ($dataset === 'proposals') {
             foreach ([
@@ -437,23 +451,48 @@ final class RecordQueries
     /** Fetch submitted JSON or template snapshot only if explicitly selected. */
     private function formText(string $dataset, int $id): ?string
     {
-        if ($id < 1) {
-            throw new InvalidArgumentException('IDs must be positive.');
+        $row = $this->formTexts($dataset, [$id])['pages'][$id]['rows'][0] ?? null;
+        if ($row === null) {
+            return null;
+        }
+        if ($row['content'] === null) {
+            throw new InvalidArgumentException(self::TEXT_UNAVAILABLE);
+        }
+        return $row['content'];
+    }
+
+    /** One single-row page per existing ID; null content marks an oversized or unavailable text. */
+    private function formTexts(string $dataset, array $ids): array
+    {
+        if (count($ids) < 1 || count($ids) > 100) {
+            throw new InvalidArgumentException('Invalid batch.');
+        }
+        $pages = [];
+        $params = [];
+        $types = [];
+        foreach (array_values(array_unique($ids)) as $i => $id) {
+            if (!is_int($id) || $id < 1) {
+                throw new InvalidArgumentException('IDs must be positive.');
+            }
+            $pages[$id] = ['rows' => [], 'truncated' => false];
+            $params["id$i"] = $id;
+            $types["id$i"] = 'integer';
         }
         $expression = $dataset === 'formData'
             ? ($this->connection->getDriver() instanceof Mysql ? 'CAST(data AS CHAR)' : 'CAST(data AS TEXT)')
             : ($dataset === 'templateDefinition' ? 'text' : 'template_text');
+        $table = $dataset === 'templateDefinition' ? 'form_templates' : 'forms';
         // Refuse rather than silently truncate JSON or a template. Avoid loading large values into PHP.
-        $row = $this->connection->execute(
-            "SELECT CASE WHEN LENGTH($expression) <= 32768 THEN $expression ELSE NULL END AS content "
-            . ($dataset === 'templateDefinition' ? 'FROM form_templates WHERE id = :id' : 'FROM forms WHERE id = :id'), ['id' => $id], ['id' => 'integer']
-        )->fetch('assoc');
-        if (!$row) {
-            return null;
+        $rows = $this->connection->execute(
+            "SELECT id, CASE WHEN LENGTH($expression) <= 32768 THEN $expression ELSE NULL END AS content "
+            . "FROM $table WHERE id IN (:" . implode(',:', array_keys($params)) . ')', $params, $types
+        )->fetchAll('assoc');
+        foreach ($rows as $row) {
+            $content = $row['content'];
+            $pages[(int)$row['id']]['rows'][] = [
+                'content' => $content !== null && strlen($content) <= 32768 ? $content : null,
+            ];
         }
-        if ($row['content'] === null || strlen($row['content']) > 32768) {
-            throw new InvalidArgumentException('Form content exceeds the 32 KiB API limit or is unavailable.');
-        }
-        return $row['content'];
+        return ['pages' => $pages];
     }
 }

@@ -239,4 +239,60 @@ final class RecordQueriesTest extends TestCase
         self::assertSame([1], array_column($this->service->fetch('users',['givenname'=>'Alice','admin'=>false])['rows'],'id'));
     }
 
+    public function testNestedIdFilterAppliesToEveryParent(): void
+    {
+        $result = $this->query('{ users { rows { id proposals(ids:[1]) { rows { id } } } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        self::assertSame([
+            ['id' => 1, 'proposals' => ['rows' => [['id' => 1]]]],
+            ['id' => 2, 'proposals' => ['rows' => []]],
+        ], $result['data']['users']['rows']);
+    }
+
+    public function testRelationshipsBeyondOneBatch(): void
+    {
+        for ($proposal = 10; $proposal < 30; $proposal++) {
+            $this->connection->insert('proposals', ['id' => $proposal, 'user_id' => 2, 'curriculum_id' => 1, 'state' => 'approved']);
+            for ($i = 0; $i < 8; $i++) {
+                $id = $proposal * 10 + $i;
+                $this->connection->insert('exams', ['id' => $id, 'name' => 'Exam ' . $id]);
+                $this->connection->insert('chosen_exams', ['id' => $id, 'proposal_id' => $proposal, 'exam_id' => $id]);
+            }
+        }
+        $result = $this->query('{ proposals(afterId:9) { rows { chosenExams { rows { examId exam { name } } } } } }');
+        self::assertArrayNotHasKey('errors', $result, json_encode($result));
+        $exams = array_merge(...array_map(static fn ($row) => $row['chosenExams']['rows'], $result['data']['proposals']['rows']));
+        self::assertCount(160, $exams);
+        foreach ($exams as $exam) {
+            self::assertSame('Exam ' . $exam['examId'], $exam['exam']['name']);
+        }
+    }
+
+    public function testFormTextsAreBatchedWithErrorsPerRecord(): void
+    {
+        for ($id = 10; $id < 40; $id++) {
+            $this->connection->insert('forms', ['id' => $id, 'user_id' => 1, 'form_template_id' => 1,
+                'data' => $id === 20 ? str_repeat('x', 33000) : '{"id":' . $id . '}', 'template_text' => 'Text ' . $id]);
+        }
+        $result = $this->query('{ forms(afterId:9, limit:30) { rows { id dataJson templateText template { text } } } }');
+        self::assertCount(1, $result['errors'] ?? [], json_encode($result['errors'] ?? []));
+        self::assertSame(['forms', 'rows', 10, 'dataJson'], $result['errors'][0]['path']);
+        self::assertStringContainsString('32 KiB', $result['errors'][0]['message']);
+        self::assertCount(30, $result['data']['forms']['rows']);
+        foreach ($result['data']['forms']['rows'] as $row) {
+            self::assertSame($row['id'] === 20 ? null : '{"id":' . $row['id'] . '}', $row['dataJson']);
+            self::assertSame('Text ' . $row['id'], $row['templateText']);
+            self::assertSame('Template definition', $row['template']['text']);
+        }
+    }
+
+    public function testTruncationCountsCharacters(): void
+    {
+        foreach ([[4096, false], [4097, true]] as [$length, $truncated]) {
+            $this->connection->update('proposals', ['note' => str_repeat('à', $length)], ['id' => 1]);
+            $proposal = $this->query('{ proposal(id:1) { note noteTruncated } }')['data']['proposal'];
+            self::assertSame(4096, mb_strlen($proposal['note']));
+            self::assertSame($truncated, $proposal['noteTruncated']);
+        }
+    }
 }

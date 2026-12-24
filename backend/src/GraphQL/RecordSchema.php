@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace App\GraphQL;
 
+use App\Service\Analytics\RecordQueries;
 use GraphQL\Error\UserError;
 use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\ObjectType;
@@ -233,7 +234,7 @@ final class RecordSchema
         $formTemplate = new ObjectType(['name' => 'FormTemplate', 'fields' =>
             self::columns(['id'], ['name','notes','notifyEmails'], ['enabled','requireApproval']) + [
                 'text' => ['type' => Type::string(), 'description' => 'Template text (not executable code), max 32 KiB.',
-                    'resolve' => static fn ($row) => $read('templateDefinition', ['id' => (int)$row['id']])],
+                    'resolve' => self::text('templateDefinition', $batch)],
             ]]);
         $templatePage = self::page($formTemplate);
         $formOpinion = new ObjectType(['name' => 'FormOpinionRequest', 'fields' =>
@@ -251,12 +252,12 @@ final class RecordSchema
                 'dataJson' => [
                     'type' => Type::string(),
                     'description' => 'Submitted form values as the stored JSON string; maximum 32 KiB.',
-                    'resolve' => static fn (array $row) => $read('formData', ['id' => (int)$row['id']]),
+                    'resolve' => self::text('formData', $batch),
                 ],
                 'templateText' => [
                     'type' => Type::string(),
                     'description' => 'Template snapshot stored with the form; maximum 32 KiB.',
-                    'resolve' => static fn (array $row) => $read('formTemplateText', ['id' => (int)$row['id']]),
+                    'resolve' => self::text('formTemplateText', $batch),
                 ],
             ]]);
         $formPage = self::page($form);
@@ -363,6 +364,20 @@ final class RecordSchema
         return ['type' => $type, 'resolve' => static fn (array $row, array $args, $context, ResolveInfo $info) =>
             isset($row[$key]) ? $batch->load($dataset, 'id', (int)$row[$key], [], $info, true) : null,
         ];
+    }
+
+    /** Batched large text; an unavailable value is an error on its own record only. */
+    private static function text(string $dataset, RecordBatch $batch): \Closure
+    {
+        return static fn (array $row, array $args, $context, ResolveInfo $info) => $batch
+            ->load($dataset, 'id', (int)$row['id'], [], $info, true)
+            ->then(static function (array|string|null $value): ?string {
+                // A single ID resolves directly to its text, a batch to a one-column row.
+                if (!is_array($value)) {
+                    return $value;
+                }
+                return $value['content'] ?? throw new UserError(RecordQueries::TEXT_UNAVAILABLE);
+            });
     }
 
     private static function columns(array $ints, array $strings = [], array $bools = []): array
