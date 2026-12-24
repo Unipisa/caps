@@ -139,8 +139,14 @@ class CapsHelper extends Helper {
      */
     private function computeAssetVersioning()
     {
-        $prefix = Configure::read('debug') ? "caps.js" : "caps.min.js";
-        return $this->readVersionedAsset($prefix . ".version", "js_name", "js_time") ?? $prefix;
+        $minified = $this->readVersionedAsset("caps.min.js.version", "js_min_name", "js_min_time");
+
+        if (Configure::read('debug')) {
+            // The Docker image only includes the production build: use it when the development one is missing
+            return $this->readVersionedAsset("caps.js.version", "js_name", "js_time") ?? $minified ?? "caps.js";
+        }
+
+        return $minified ?? "caps.min.js";
     }
 
     private function readVersionedAsset($version_file, $name_cache_key, $time_cache_key)
