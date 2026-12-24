@@ -3,6 +3,7 @@
 namespace App\Controller\Api\v1;
 
 use App\Controller\Api\v1\RestController;
+use App\Controller\FormNotificationsTrait;
 use Cake\I18n\DateTime;
 use App\Model\Entity\FormAuth;
 use Cake\Utility\Security;
@@ -12,6 +13,8 @@ use Cake\Http\Exception\BadRequestException;
 
 
 class FormsController extends RestController {
+
+    use FormNotificationsTrait;
 
     private static $associations = [ 'Users', 'FormTemplates' ];
 
@@ -163,6 +166,8 @@ class FormsController extends RestController {
             return;
         }
 
+        $stateChanged = $hasState && $form['state'] !== $payload->state;
+
         if ($hasData) {
             $form['data'] = $payload->data;
         }
@@ -174,6 +179,13 @@ class FormsController extends RestController {
         if (!$this->Forms->save($form)) {
             $this->JSONResponse(ResponseCode::Error, null, 'Error while saving the form.');
             return;
+        }
+
+        // A failed email is logged, but the new state has already been saved.
+        if ($stateChanged && $form['state'] === 'approved') {
+            $this->notifyApproval($form['id']);
+        } elseif ($stateChanged && $form['state'] === 'rejected') {
+            $this->notifyRejection($form['id']);
         }
 
         $this->JSONResponse(ResponseCode::Ok, $form);
