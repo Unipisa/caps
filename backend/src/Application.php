@@ -87,7 +87,8 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
          * Debug Kit should not be installed on a production system
          */
         if (Configure::read('debug')) {
-	    $this->addPlugin('DebugKit');
+            // Missing in the Docker image, that does not include development packages
+            $this->addOptionalPlugin('DebugKit');
         }
 
         // Load more plugins here

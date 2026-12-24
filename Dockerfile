@@ -38,14 +38,14 @@ RUN rm -rf /frontend/node_modules /backend/webroot/css/* /backend/webroot/js/* \
     && wget -q https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz \
     && tar xJf ./node-v${NODE_VERSION}-linux-x64.tar.xz -C / \
     && rm node-v${NODE_VERSION}-linux-x64.tar.xz \
-    && cd /backend && php /usr/local/bin/composer.phar install \
+    && cd /backend && php /usr/local/bin/composer.phar install --no-dev --no-interaction \
     && chown www-data:www-data /backend /frontend /var/www -R \
     && cd /frontend \ 
     && sudo -u www-data env PATH=${PATH} npm ci \ 
     && sudo -u www-data env PATH=${PATH} npm run deploy
 
 # Tune the PHP configuration
-RUN sed -i "s/memory_limit = .*/memory_limit = 512M/" /usr/local/etc/php/php.ini
+RUN sed -i "s/^memory_limit = .*/memory_limit = 512M/" /usr/local/etc/php/php.ini
 
 WORKDIR /backend
 
