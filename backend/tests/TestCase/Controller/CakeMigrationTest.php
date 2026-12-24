@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
 use App\Caps\Utils;
+use App\Model\Entity\Degree;
 use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\Event\EventInterface;
@@ -250,5 +251,12 @@ class CakeMigrationTest extends MyIntegrationTestCase
         }
 
         $this->assertSame([], $deprecations);
+    }
+
+    public function testAcademicYearsAtTheEndOfTheCentury(): void
+    {
+        foreach ([2008 => '2008/09', 2025 => '2025/26', 2099 => '2099/00'] as $year => $expected) {
+            $this->assertSame($expected, (new Degree(['academic_year' => $year]))->academic_years());
+        }
     }
 }

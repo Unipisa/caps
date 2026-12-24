@@ -66,7 +66,7 @@ class Degree extends Entity
     ];
 
     public function academic_years() {
-        return $this['academic_year'] . "/" . ($this['academic_year'] % 100 + 1);
+        return sprintf('%d/%02d', $this['academic_year'], ($this['academic_year'] + 1) % 100);
     }
 
     public function _getTitle() {
