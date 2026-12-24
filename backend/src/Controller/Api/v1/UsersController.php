@@ -13,9 +13,9 @@ class UsersController extends RestController
             return;
         }
 
-        $user_entry = $this->Users->get($id, 
-            ['contain' => ['Documents', 'Documents.Users', 'Documents.Owners']]
-        );
+        // Documents attached to a user are only visible to administrators, as in DocumentsController
+        $contain = $this->user->isAdmin() ? ['Documents', 'Documents.Users', 'Documents.Owners'] : [];
+        $user_entry = $this->Users->get($id, contain: $contain);
 
         $this->JSONResponse(ResponseCode::Ok, $user_entry);
     }

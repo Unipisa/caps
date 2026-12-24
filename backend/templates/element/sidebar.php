@@ -145,6 +145,15 @@ $user ??= null;
         </li>
         <?php endif; ?>
 
+        <?php if (\App\Authentication\GraphqlAccess::enabled()): ?>
+        <li class="nav-item<?= $controllerName == 'GraphqlTokens' ? ' active' : '' ?>">
+            <a class="nav-link" href="<?= $this->Url->build(['controller' => 'GraphqlTokens', 'action' => 'index']); ?>">
+                <i class="fas mr-1 fa-key"></i>
+                <span>Analisi / Accesso API</span>
+            </a>
+        </li>
+        <?php endif; ?>
+
         <li class="nav-item<?= $controllerName == 'Logs' ? ' active' : '' ?>">
             <a class="nav-link caps-form-link" href="<?= $this->Url->build([
                 'controller' => 'logs',

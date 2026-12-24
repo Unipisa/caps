@@ -23,6 +23,7 @@
 namespace App;
 
 use App\Authentication\Authenticator\AdminTokenAuthenticator;
+use App\Authentication\GraphqlAccess;
 use Authentication\AuthenticationService;
 use Authentication\AuthenticationServiceInterface;
 use Authentication\AuthenticationServiceProviderInterface;
@@ -50,7 +51,7 @@ use Psr\Http\Message\ServerRequestInterface;
 class Application extends BaseApplication implements AuthenticationServiceProviderInterface
 {
     // Current CAPS version. This number is displayed in the web interface.
-    public static $_CAPSVERSION = '2.15.2';
+    public static $_CAPSVERSION = '2.16.0';
 
     /**
      * application version number
@@ -86,7 +87,8 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
          * Debug Kit should not be installed on a production system
          */
         if (Configure::read('debug')) {
-	    $this->addPlugin('DebugKit');
+            // Missing in the Docker image, that does not include development packages
+            $this->addOptionalPlugin('DebugKit');
         }
 
         // Load more plugins here
@@ -116,7 +118,10 @@ class Application extends BaseApplication implements AuthenticationServiceProvid
             // Add CSRF protection. Stateless Bearer-token requests are exempt.
             ->add((new SessionCsrfProtectionMiddleware())->skipCheckCallback(
                 function (ServerRequestInterface $request): bool {
-                    return AdminTokenAuthenticator::matchesRequest($request);
+                    return AdminTokenAuthenticator::matchesRequest($request)
+                        || GraphqlAccess::matchesToken($request)
+                        || (\App\Mcp\Configuration::enabled() && $request->getMethod() === 'POST'
+                            && in_array($request->getUri()->getPath(), ['/mcp', '/oauth/token'], true));
                 }
             ))
 

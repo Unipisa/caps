@@ -11,9 +11,7 @@ class FormAttachmentsController extends RestController {
     public $allowedFilters = [ 'form_id' => Integer::class ];
 
     public function index() {
-        $d = $this->FormAttachments->find('all', 
-            [ 'contain' => FormAttachmentsController::$associations ]
-        );
+        $d = $this->FormAttachments->find('all', contain: FormAttachmentsController::$associations);
 
         // If the user is not an admin, then we restrict the view to forms 
         // which he/she has control over
@@ -59,7 +57,7 @@ class FormAttachmentsController extends RestController {
     }
 
     public function delete($id) {
-        $d = $this->FormAttachments->get($id, [ 'contain' => 'Users' ]);
+        $d = $this->FormAttachments->get($id, contain: 'Users');
 
         if (!$this->user['admin'] && $d['user']['username'] != $this->user->username) {
             $this->JSONResponse(ResponseCode::Forbidden);

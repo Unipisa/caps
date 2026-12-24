@@ -123,7 +123,7 @@ class FormsController extends AppController
                 }
                 return $this->redirect([ 'controller' => 'users', 'action' => 'view' ]);
             } else {
-                foreach ($form->errors() as $field => $errors) {
+                foreach ($form->getErrors() as $field => $errors) {
                     foreach ($errors as $error) {
                         $this->Flash->error('Errore nel campo "' . $field . '" del modulo: ' . $error);
                     }
@@ -165,7 +165,7 @@ class FormsController extends AppController
         if (!$id) {
             throw new NotFoundException(__('Richiesta non valida: manca l\'id.'));
         }
-        $form = $this->Forms->get($id, ['contain' => ['FormTemplates', 'Users']]);
+        $form = $this->Forms->get($id, contain: ['FormTemplates', 'Users']);
 
         if (! $this->canView($this->user, $form)) {
             throw new ForbiddenException();
@@ -184,7 +184,7 @@ class FormsController extends AppController
             throw new NotFoundException();
         }
 
-        $form = $this->Forms->get($id, ['contain' => [ 'Users' ]]);
+        $form = $this->Forms->get($id, contain: [ 'Users' ]);
 
         // Check that the user matches, otherwise he/she may not be allowed to see, let alone delete
         // the given form.
@@ -208,10 +208,8 @@ class FormsController extends AppController
 
     private function get_form($id)
     {
-        $form = $this->Forms->get($id, [
-            "contain" => [ 'Users', 'FormTemplates']
-            ]);
-        $form['data_expanded'] = json_decode($form['data']);
+        $form = $this->Forms->get($id, contain: [ 'Users', 'FormTemplates']);
+        $form['data_expanded'] = $form->decodedData();
         return $form;
     }
 
@@ -219,7 +217,7 @@ class FormsController extends AppController
     {
         $email = new Mailer('default');
 
-        $form_data = json_decode($form['data'], true);
+        $form_data = (array)$form->decodedData();
 
         // Find the address that need to be notified in Cc, if any
         $cc_addresses = array_map(

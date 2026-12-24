@@ -111,36 +111,37 @@ class DegreesController extends AppController
                             'Curricula.FreeChoiceExams', 'Groups', 'Groups.Exams', 'default_group'
                         ])
                         ->firstOrFail();
-                    // We set the id and the id of all the children entities to null, so that a call to save will
-                    // automatically create new entities.
+                    // We remove the id of the degree and of all its children entities and mark them as new, so
+                    // that a call to save will create new records.
+                    $old_default_group_id = $degree['default_group_id'];
 
-                    $degree['id'] = null;
+                    $degree->unset(['id', 'default_group']);
                     $degree['academic_year'] = $year;
                     $degree['enabled'] = false;
-                    $degree->isNew(true);
+                    $degree->setNew(true);
 
                     foreach ($degree['curricula'] as $curriculum) {   
-                        $curriculum['id'] = null;
-                        $curriculum->isNew(true);
+                        $curriculum->unset('id');
+                        $curriculum->setNew(true);
 
                         foreach ($curriculum['compulsory_groups'] as $cg) {
-                            $cg['id'] = null;
-                            $cg->isNew(true);
+                            $cg->unset('id');
+                            $cg->setNew(true);
                         }
                         foreach ($curriculum['compulsory_exams'] as $ce) {
-                            $ce['id'] = null;
-                            $ce->isNew(true);
+                            $ce->unset('id');
+                            $ce->setNew(true);
                         }
                         foreach ($curriculum['free_choice_exams'] as $fce) {
-                            $fce['id'] = null;
-                            $fce->isNew(true);
+                            $fce->unset('id');
+                            $fce->setNew(true);
                         }
                     }
 
                     foreach($degree['groups'] as $group) {
                         $group['old_id'] = $group['id'];
-                        $group['id'] = null;
-                        $group->isNew(true);
+                        $group->unset('id');
+                        $group->setNew(true);
                     }
 
                     if (! $this->Degrees->save($degree)) {
@@ -152,6 +153,14 @@ class DegreesController extends AppController
                     $map = [];
                     foreach($degree['groups'] as $group) {
                         $map[$group['old_id']] = $group['id'];
+                    }
+
+                    // the default group must be the copy, not the group of the original degree
+                    if (isset($map[$old_default_group_id ?? 0])) {
+                        $degree['default_group_id'] = $map[$old_default_group_id];
+                        if (!$this->Degrees->save($degree)) {
+                            $this->Flash->error('Errore database (731904)');
+                        }
                     }
 
                     // assegna i gruppi nuovi ai curriculum nuovi

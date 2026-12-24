@@ -492,6 +492,32 @@ class ProposalsController extends AppController
         }
     }
 
+    /**
+     * Keep only the given scalar fields of the rows sent by the browser, so that the ORM always
+     * creates new records. In particular this drops the special key `_ids` and any nested array,
+     * that would allow one to attach records belonging to other proposals.
+     *
+     * @param mixed $rows The rows as received in the request.
+     * @param string $required Rows without this field are discarded.
+     * @param array $fields The fields to keep.
+     * @return array
+     */
+    private function newRows(mixed $rows, string $required, array $fields): array
+    {
+        $result = [];
+        foreach (is_array($rows) ? $rows : [] as $key => $row) {
+            if (!is_int($key) || !is_array($row)) {
+                continue;
+            }
+            $row = array_filter(array_intersect_key($row, array_flip($fields)), 'is_scalar');
+            if (array_key_exists($required, $row)) {
+                $result[] = $row;
+            }
+        }
+
+        return $result;
+    }
+
     public function edit($proposal_id = null)
     {
         $action = null;
@@ -512,7 +538,9 @@ class ProposalsController extends AppController
             $proposal->user = $this->user;
         }
 
-        if ($proposal['state'] === 'submitted') {
+        // Only drafts can be edited: approved and rejected proposals must be duplicated,
+        // or brought back to draft by an administrator.
+        if (!$proposal->isNew() && $proposal['state'] !== 'draft') {
             return $this->redirect(['action' => 'view', $proposal['id']]);
         }
 
@@ -527,18 +555,23 @@ class ProposalsController extends AppController
             $data = $this->request->getData('data');
             $cur_id = $this->request->getData('curriculum_id');
 
-            if ($data == null) {
+            if (!is_array($data)) {
                 $data = [];
             }
 
             $patch_data = [];
             if (array_key_exists('ChosenExam', $data)) {
-                $patch_data['chosen_exams'] = array_filter($data['ChosenExam'], function ($e) {
-                    return array_key_exists('exam_id', $e);
-                });
+                $patch_data['chosen_exams'] = $this->newRows($data['ChosenExam'], 'exam_id', [
+                    'exam_id', 'credits', 'chosen_year',
+                    'compulsory_exam_id', 'compulsory_group_id', 'free_choice_exam_id',
+                ]);
             }
             if (array_key_exists('ChosenFreeChoiceExam', $data)) {
-                $patch_data['chosen_free_choice_exams'] = $data['ChosenFreeChoiceExam'];
+                $patch_data['chosen_free_choice_exams'] = $this->newRows(
+                    $data['ChosenFreeChoiceExam'],
+                    'name',
+                    ['name', 'credits', 'chosen_year']
+                );
             }
             $patch_data['note'] = $this->request->getData('note') ?? '';
 
@@ -556,7 +589,9 @@ class ProposalsController extends AppController
                 $this->Proposals->save($proposal);
             }
 
-            $proposal = $this->Proposals->patchEntity($proposal, $patch_data);
+            $proposal = $this->Proposals->patchEntity($proposal, $patch_data, [
+                'associated' => ['ChosenExams', 'ChosenFreeChoiceExams'],
+            ]);
 
             if ($action == 'close') {
                 // Before saving, if the action is 'action-close', we need to check if the user has already submitted

@@ -9,7 +9,7 @@ class DegreeSessionsController extends AppController
     {
         $this->requireAdmin();
         $sessions = $this->DegreeSessions->find()
-            ->order(['DegreeSessions.start_date' => 'DESC'])
+            ->orderBy(['DegreeSessions.start_date' => 'DESC'])
             ->all();
         $this->set(compact('sessions'));
     }

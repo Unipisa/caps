@@ -27,23 +27,15 @@ class Utils
 {
 
     /*
-     * Transform an error returned by a failed insertion and/or update in the
-     * database into a string that can be displayed to the user.
+     * Transform the errors of an entity, as returned by getErrors(), into a string that can be displayed to the user.
      */
-    public static function error_to_string($errs)
+    public static function error_to_string(array $errs): string
     {
-        $error_msg = "";
+        $messages = [];
+        array_walk_recursive($errs, function ($message) use (&$messages) {
+            $messages[] = $message;
+        });
 
-        foreach ($errs as $table) {
-            foreach ($table as $field) {
-                foreach ($field as $err) {
-                    foreach ($err as $msg) {
-                        $error_msg = $error_msg . $msg . "\n";
-                    }
-                }
-            }
-        }
-
-        return $error_msg;
+        return implode("\n", $messages);
     }
 }

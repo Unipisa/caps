@@ -35,8 +35,7 @@ class FormsController extends RestController {
     public function index() {
         $query = $this->request->getQuery();
 
-        $forms = $this->Forms->find('all', 
-            [ 'contain' => FormsController::$associations ]);
+        $forms = $this->Forms->find('all', contain: FormsController::$associations);
 
         $forms = $this->applyDataDateFilter($forms);
         $forms = $this->applyFilters($forms);
@@ -49,7 +48,7 @@ class FormsController extends RestController {
 
         // clean the resulting data
         foreach($forms as $form) {
-            $form['data'] = json_decode($form['data']);
+            $form['data'] = $form->decodedData();
             unset($form['user']['password']);
             unset($form['form_template']['text']);
             unset($form['form_template']['code']);
@@ -96,8 +95,8 @@ class FormsController extends RestController {
 
     public function get($id) {
         try {
-            $form = $this->Forms->get($id, [ 'contain' => FormsController::$associations ]);
-            $form['data'] = json_decode($form['data']);
+            $form = $this->Forms->get($id, contain: FormsController::$associations);
+            $form['data'] = $form->decodedData();
         }
         catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound);
@@ -132,7 +131,7 @@ class FormsController extends RestController {
     }
 
     public function patch($id) {
-        $form = $this->Forms->get($id, ['contain' => self::$associations]);
+        $form = $this->Forms->get($id, contain: self::$associations);
 
         if (!$this->user['admin'] && $this->user['id'] != $form['user_id']) {
             $this->JSONResponse(ResponseCode::Forbidden, null, 'The current user cannot edit this form.');
@@ -195,8 +194,8 @@ class FormsController extends RestController {
     function share($id) {
         error_log("share form ".$id);
         try {
-            $form = $this->Forms->get($id, [ 'contain' => array_merge(FormsController::$associations, [ 'FormAuths' ]) ]);
-            $form['data_expanded'] = json_decode($form['data']);
+            $form = $this->Forms->get($id, contain: array_merge(FormsController::$associations, [ 'FormAuths' ]));
+            $form['data_expanded'] = $form->decodedData();
         } catch (\Exception $e) {
             $this->log($e);
             $this->JSONResponse(ResponseCode::NotFound, null, "Form not found");

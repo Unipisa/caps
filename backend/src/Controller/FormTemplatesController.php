@@ -22,6 +22,7 @@
  */
     namespace App\Controller;
 
+    use App\Caps\Utils;
     use App\Model\Entity\FormTemplate;
     use Cake\ORM\TableRegistry;
     use App\Controller\AppController;
@@ -119,7 +120,7 @@
                     return $this->redirect(['action' => 'view', $form_template['id']]);
                 } else {
                     $this->Flash->error(__('Errore: modulo non aggiornato.'));
-                    $this->Flash->error(Utils::error_to_string($form_template->errors()));
+                    $this->Flash->error(Utils::error_to_string($form_template->getErrors()));
                 }
             }
             $this->set('form_template', $form_template);
@@ -134,13 +135,13 @@
                 throw new NotFoundException(__('Richiesta non valida: manca l\'id.'));
             }
 
-            $form_templates = $this->FormTemplates;
+            $form_templates = $this->FormTemplates->findById($id);
 
             if (!$this->user['admin']) {
                 $form_templates = $form_templates->where(["enabled" => true]);
             }
 
-            $form_template = $form_templates->get($id);
+            $form_template = $form_templates->firstOrFail();
 
             $this->set('form_template', $form_template);
             $this->viewBuilder()->setOption('serialize', 'form_template');
@@ -156,7 +157,7 @@
                 if ($this->FormTemplates->delete($form_template)) {
                     return true;
                 } else {
-                    $this->flash->error(__('Cancellazione del modello non riuscita'));
+                    $this->Flash->error(__('Cancellazione del modello non riuscita'));
                 }
             } else {
                 $this->Flash->error(__(

@@ -45,9 +45,7 @@ class FormAttachmentsController extends AppController
      */
     public function view(?string $id = null) : \Cake\Http\Response
     {
-        $attachment = $this->FormAttachments->get($id, [
-            'contain' => ['Users', 'Forms', 'Forms.Users' ]
-        ]);
+        $attachment = $this->FormAttachments->get($id, contain: ['Users', 'Forms', 'Forms.Users' ]);
 
         if (! $this->user || ! $this->user->canViewFormAttachment($attachment)) {
             throw new ForbiddenException('Impossibile visualizzare il file selezionato');
@@ -109,9 +107,7 @@ class FormAttachmentsController extends AppController
             }
 
             // Check that the user owns the given proposal, or is an adminstrator
-            $form = $this->FormAttachments->Forms->get($attachment['form_id'], [
-                'contain' => [ 'Users' ]
-            ]);
+            $form = $this->FormAttachments->Forms->get($attachment['form_id'], contain: [ 'Users' ]);
 
             if (! $this->user || ! $this->user->canAddFormAttachment($form, $secrets)) {
                 throw new ForbiddenException('Impossibile allegare file a questo piano');
@@ -146,9 +142,7 @@ class FormAttachmentsController extends AppController
     {
         $this->request->allowMethod(['post', 'delete']);
 
-        $attachment = $this->FormAttachments->get($id, [
-            'contain' => [ 'Users', 'Forms' ]
-        ]);
+        $attachment = $this->FormAttachments->get($id, contain: [ 'Users', 'Forms' ]);
 
         if (! $this->user || ! $this->user->canDeleteFormAttachment($attachment)) {
             throw new ForbiddenException('Impossibile cancellare il file selezionato');
@@ -171,9 +165,7 @@ class FormAttachmentsController extends AppController
     }
 
     public function signatures($id = null) {
-        $attachment = $this->FormAttachments->get($id, [
-            'contain' => [ 'Users', 'Forms', 'Forms.Users' ]
-        ]);
+        $attachment = $this->FormAttachments->get($id, contain: [ 'Users', 'Forms', 'Forms.Users' ]);
 
         if (! $this->user || ! $this->user->canViewFormAttachment($attachment)) {
             throw new ForbiddenException('Impossibile visualizzare il file selezionato');

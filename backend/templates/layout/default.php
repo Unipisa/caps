@@ -48,6 +48,8 @@
     <script type="text/javascript" src="<?= $this->Url->assetUrl('js/' . $this->Caps->jsName()) ?>"></script>
 
     <?= $this->element('caps-controller'); ?>
+    <?= $this->fetch('graphqlExplorerCss'); ?>
+    <?= $this->fetch('graphqlExplorerScript'); ?>
 </head>
 
 <body id="page-top">

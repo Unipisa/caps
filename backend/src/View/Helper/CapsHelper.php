@@ -36,6 +36,18 @@ class CapsHelper extends Helper {
         return $this->computeAssetVersioning();
     }
 
+    public function graphqlExplorerJsName(): string {
+        return $this->readVersionedAsset(
+            'graphql-explorer.js.version', 'graphql_explorer_js_name', 'graphql_explorer_js_time'
+        ) ?? 'graphql-explorer.js';
+    }
+
+    public function graphqlExplorerCssName(): string {
+        return $this->readVersionedAsset(
+            'graphql-explorer.css.version', 'graphql_explorer_css_name', 'graphql_explorer_css_time'
+        ) ?? 'graphql-explorer.css';
+    }
+
     public function cssName() {
         return $this->readVersionedAsset("caps.css.version", "css_name", "css_time");
     }
@@ -127,8 +139,14 @@ class CapsHelper extends Helper {
      */
     private function computeAssetVersioning()
     {
-        $prefix = Configure::read('debug') ? "caps.js" : "caps.min.js";
-        return $this->readVersionedAsset($prefix . ".version", "js_name", "js_time") ?? $prefix;
+        $minified = $this->readVersionedAsset("caps.min.js.version", "js_min_name", "js_min_time");
+
+        if (Configure::read('debug')) {
+            // The Docker image only includes the production build: use it when the development one is missing
+            return $this->readVersionedAsset("caps.js.version", "js_name", "js_time") ?? $minified ?? "caps.js";
+        }
+
+        return $minified ?? "caps.min.js";
     }
 
     private function readVersionedAsset($version_file, $name_cache_key, $time_cache_key)

@@ -13,11 +13,12 @@ class DocumentsController extends RestController {
     public function index() {
         $d = $this->Documents->find('all', contain: DocumentsController::$associations);
 
-        $d = $this->applyFilters($d);
-
+        // Restrict the query before applyFilters(), which also computes the total
         if (!$this->user->isAdminOrSupervisor()) {
             $d = $d->where(["owner_id" => $this->user['id']]);
         }
+
+        $d = $this->applyFilters($d);
 
         foreach($d as $x) {
             unset($x['user']['password']);

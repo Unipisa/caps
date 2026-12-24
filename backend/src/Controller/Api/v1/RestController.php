@@ -69,7 +69,7 @@ class RestController extends AppController {
                     throw new BadRequestException('Invalid direction for sorting: ' . $direction);
                 }
     
-                $query = $query->order([ $dbfield => $d ]);
+                $query = $query->orderBy([ $dbfield => $d ]);
                 $this->paginationData['sort'] = $sort;
                 $this->paginationData['direction'] = $d;
             }
@@ -141,6 +141,11 @@ class RestController extends AppController {
                     $message = "Internal server error";
                     break;
             }
+        }
+
+        // The total is computed before checking permissions: do not disclose it in errors
+        if ($code !== ResponseCode::Ok) {
+            $this->paginationData['total'] = null;
         }
 
         $response = [

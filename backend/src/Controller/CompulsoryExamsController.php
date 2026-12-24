@@ -80,7 +80,7 @@ class CompulsoryExamsController extends AppController
             }
         }
 
-        $this->Flash->error(Utils::error_to_string($compulsory_exam->error()));
+        $this->Flash->error(Utils::error_to_string($compulsory_exam->getErrors()) ?: __('Cancellazione non riuscita'));
 
         return $this->redirect(["controller" => "Curricula", "action" => "edit", $curriculum_id]);
 

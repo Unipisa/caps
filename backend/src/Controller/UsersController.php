@@ -228,7 +228,7 @@ class UsersController extends AppController {
                 // We redirect the user to the redirectUrl, if any. Otherwise, the user will be redirected again to
                 // this page with a valid session, which will send him/her to the index or admin/index depending on
                 // their status.
-                return $this->redirect($this->Authentication->getLoginRedirect() ?? '/');
+                return $this->redirect($this->localRedirect($this->Authentication->getLoginRedirect()));
             }
         }
         else {
@@ -249,6 +249,19 @@ class UsersController extends AppController {
 
         $this->set('oauth2_enabled', $this->isOAuth2Enabled());
         $this->set('redirect', $this->request->getQuery(('redirect')));
+    }
+
+    /**
+     * Only allow redirects to paths of this site. Browsers read `//host` and `/\host` as
+     * another site, and ignore control characters inside URLs.
+     */
+    private function localRedirect(mixed $url): string
+    {
+        if (!is_string($url) || !preg_match('#\A/(?![/\\\\])[^\x00-\x1f\x7f]*\z#', $url)) {
+            return '/';
+        }
+
+        return $url;
     }
 
     private function debugLocalAuthenticationAttempt($authuser): void
@@ -355,7 +368,7 @@ class UsersController extends AppController {
         // Write the requested redrirect URL in the session, we will use it
         // later in the callback to redirect the user to the right page.
         $this->getRequest()->getSession()
-            ->write('redirect', $this->request->getQuery('redirect'));
+            ->write('redirect', $this->localRedirect($this->request->getQuery('redirect')));
 
         return $this->redirect($authUrl);
     }
@@ -434,11 +447,9 @@ class UsersController extends AppController {
 
             $this->login_user($authuser);
 
-            $redirect = $this->getRequest()->getSession()->read('redirect');
-            if ($redirect == '' || !$redirect) {
-                $redirect = '/';
-            }
-            return  $this->redirect($redirect);
+            $redirect = $this->getRequest()->getSession()->consume('redirect');
+
+            return $this->redirect($this->localRedirect($redirect));
         }
         catch (IdentityProviderException $e) {
             $this->Flash->error('Error requesting the Access Token: ' . $e->getMessage());

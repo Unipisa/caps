@@ -247,7 +247,8 @@ class RecordSecurityTest extends MyIntegrationTestCase
         $document = $documents->get(1);
         $document->owner_id = 2;
         $documents->saveOrFail($document);
-        $this->studentSession();
+        // Only administrators see the documents attached to a user
+        $this->adminSession();
 
         $this->get('/api/v1/users/1');
 

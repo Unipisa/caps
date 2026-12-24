@@ -81,7 +81,7 @@ class ExamsController extends AppController
                 } else {
                     // collect error messages
                     foreach ($new_exams as $exam) {
-                        foreach ($exam->errors() as $field => $errors) {
+                        foreach ($exam->getErrors() as $field => $errors) {
                             foreach ($errors as $error) {
                                 $this->Flash->error('Errore nel campo "' . $field . '" dell\'esame "' . $exam['name'] . '" ' . $error);
                             }
@@ -161,9 +161,7 @@ class ExamsController extends AppController
             throw new NotFoundException(__('Richiesta non valida: manca l\'id.'));
         }
 
-        $exam = $this->Exams->get($id, [
-            'contain' => 'Tags'
-        ]);
+        $exam = $this->Exams->get($id, contain: 'Tags');
 
         $this->set('exam', $exam);
         $_serialize = [ 'exam' ];

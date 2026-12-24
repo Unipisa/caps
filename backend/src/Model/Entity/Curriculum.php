@@ -76,7 +76,7 @@ class Curriculum extends Entity
         return array_map(function($x) {
                 return intval($x);
             },
-            explode(",", $this->credits_per_year)
+            explode(",", $this->credits_per_year ?? "")
         );
     }
 }

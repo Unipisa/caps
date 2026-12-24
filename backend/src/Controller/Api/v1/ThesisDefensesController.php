@@ -73,10 +73,10 @@ class ThesisDefensesController extends RestController
     public function get($id)
     {
         try {
-            $defense = $this->ThesisDefenses->get($id, ['contain' => [
+            $defense = $this->ThesisDefenses->get($id, contain: [
                 'Users', 'DegreeSessions',
                 'ThesisDefenseAdvisors', 'ThesisDefenseAttachments',
-            ]]);
+            ]);
         } catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, 'ThesisDefense not found');
             return;
@@ -192,10 +192,10 @@ class ThesisDefensesController extends RestController
             return;
         }
 
-        $created = $this->ThesisDefenses->get($defense->id, ['contain' => [
+        $created = $this->ThesisDefenses->get($defense->id, contain: [
             'Users', 'DegreeSessions',
             'ThesisDefenseAdvisors',
-        ]]);
+        ]);
 
         $this->JSONResponse(ResponseCode::Ok, $created);
     }
@@ -206,10 +206,10 @@ class ThesisDefensesController extends RestController
     public function patch($id)
     {
         try {
-            $defense = $this->ThesisDefenses->get($id, ['contain' => [
+            $defense = $this->ThesisDefenses->get($id, contain: [
                 'Users', 'DegreeSessions',
                 'ThesisDefenseAdvisors', 'ThesisDefenseAttachments',
-            ]]);
+            ]);
         } catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, 'ThesisDefense not found');
             return;
@@ -248,10 +248,10 @@ class ThesisDefensesController extends RestController
             return;
         }
 
-        $updated = $this->ThesisDefenses->get($defense->id, ['contain' => [
+        $updated = $this->ThesisDefenses->get($defense->id, contain: [
             'Users', 'DegreeSessions',
             'ThesisDefenseAdvisors', 'ThesisDefenseAttachments',
-        ]]);
+        ]);
 
         $this->JSONResponse(ResponseCode::Ok, $updated);
     }
@@ -262,7 +262,7 @@ class ThesisDefensesController extends RestController
     private function approve($id)
     {
         try {
-            $defense = $this->ThesisDefenses->get($id, ['contain' => ['Users']]);
+            $defense = $this->ThesisDefenses->get($id, contain: ['Users']);
         } catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, 'ThesisDefense not found');
             return;
@@ -290,7 +290,7 @@ class ThesisDefensesController extends RestController
     private function reject($id)
     {
         try {
-            $defense = $this->ThesisDefenses->get($id, ['contain' => ['Users']]);
+            $defense = $this->ThesisDefenses->get($id, contain: ['Users']);
         } catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound, null, 'ThesisDefense not found');
             return;

@@ -39,6 +39,11 @@ use Cake\ORM\Entity;
 class FormAuth extends Entity
 {
     /**
+     * The secret grants access to the record: never include it in array and JSON representations.
+     */
+    protected array $_hidden = ['secret'];
+
+    /**
      * Fields that can be mass assigned using newEntity() or patchEntity().
      *
      * Note that when '*' is set to true, this allows all unspecified fields to

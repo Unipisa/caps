@@ -18,9 +18,7 @@ class DegreesController extends RestController {
 
     public function get($id) {
         try {
-            $c = $this->Degrees->get($id, [
-                'contain' => DegreesController::$associations
-            ]);
+            $c = $this->Degrees->get($id, contain: DegreesController::$associations);
         }
         catch (\Exception $e) {
             $this->JSONResponse(ResponseCode::NotFound);

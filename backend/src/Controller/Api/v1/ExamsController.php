@@ -9,7 +9,7 @@ class ExamsController extends RestController {
     public static $associations = [];
 
     public function index() {
-        $exams = $this->Exams->find('all', ['contains' => ExamsController::$associations ]);
+        $exams = $this->Exams->find('all');
         $this->JSONResponse(ResponseCode::Ok, $this->applyFilters($exams));
     }
 

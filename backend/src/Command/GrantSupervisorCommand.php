@@ -31,6 +31,8 @@ use App\Model\Entity\User;
 
 class GrantSupervisorCommand extends Command {
 
+    protected $Users;
+
     public function initialize() : void
     {
         parent::initialize();

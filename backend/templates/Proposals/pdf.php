@@ -305,7 +305,7 @@
         <?php else: ?>
             <li class="card border-left-warning mb-2">
                 <div class="card-body p-1">
-                    Richiesta di parere inviata a <strong><?= $att['email'] ?></strong> <?php if ($att['created'] != null) {
+                    Richiesta di parere inviata a <strong><?= h($att['email']) ?></strong> <?php if ($att['created'] != null) {
                         ?>  — <?php
                         echo $this->Caps->formatDate($att['created']);
                     }
