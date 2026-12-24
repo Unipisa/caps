@@ -31,6 +31,7 @@ class ProposalsControllerTest extends MyIntegrationTestCase
             'app.CompulsoryExams',
             'app.CompulsoryGroups',
             'app.FreeChoiceExams',
+            'app.Logs',
     ];
 
     public function setUp(): void
@@ -166,11 +167,24 @@ class ProposalsControllerTest extends MyIntegrationTestCase
             $this->studentSession($userId);
         }
         $this->enableCsrfToken();
+        $logs = $this->getTableLocator()->get('Logs');
+        $logs->deleteAll([]);
 
         $this->delete('/api/v1/proposals/1');
 
         $this->assertResponseCode($allowed ? 200 : 403);
         $this->assertSame(!$allowed, $proposals->exists(['id' => 1]));
+        $entries = $logs->find()->all()->toList();
+        $this->assertCount($allowed ? 1 : 0, $entries);
+        if ($allowed) {
+            $this->assertSame('delete', $entries[0]->action);
+            $this->assertSame('proposal', $entries[0]->external_type);
+            $this->assertSame(1, $entries[0]->external_id);
+            $this->assertSame($userId, $entries[0]->user_id);
+            $detail = json_decode($entries[0]->detail, true);
+            $this->assertSame(1, $detail['user_id']);
+            $this->assertSame($state, $detail['state']);
+        }
     }
 
     public function testBulkActionsAreOnlyAvailableThroughTheApi(): void
