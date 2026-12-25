@@ -2,8 +2,6 @@
 
 import restClient from '../modules/api';
 
-import submitForm from '../modules/form-submission';
-
 import AttachmentDocumentsBlock from './AttachmentDocumentsBlock';
 import React from 'react';
 import Card from './Card';
@@ -24,7 +22,9 @@ export class ProposalEdit extends React.Component {
             'error': null, 
             'exams': [],
             'groups': [],
-            'note': ''
+            'note': '',
+            'saving': false, // true while the proposal is being saved, to avoid double requests
+            'save_error': null
         };
 
         this.id_counter = 0;
@@ -124,8 +124,7 @@ export class ProposalEdit extends React.Component {
                 chosen_exams,
                 proposal,
                 groups,
-                'note': proposal.note || '',
-                'saving': false // this is set to true when save is clicked, to avoid double requests
+                'note': proposal.note || ''
         });
     }
 
@@ -338,9 +337,7 @@ export class ProposalEdit extends React.Component {
     }
 
     onSaveDraft() {
-        this.setState({
-            'saving': true, 
-        }, () => this.save(true));
+        this.save('draft');
     }
 
     onSubmit() {
@@ -353,68 +350,63 @@ export class ProposalEdit extends React.Component {
             return;
         }
 
-        this.setState({ 
-            saving: true
-        }, () => this.save(false));
+        this.save('submitted');
     }
 
-    async save(draft = false) {
-        var chosen_exams = [];
-        var chosen_free_choice_exams = [];
+    /**
+     * The content of the proposal, in the format expected by the API.
+     */
+    getContent() {
+        const chosen_exams = [];
+        const chosen_free_choice_exams = [];
 
-        this.state.chosen_exams.map((e) => {
-            const year = e.year;
+        // The choices that have not been made yet are not saved
+        this.state.chosen_exams.filter(e => e.selection).forEach(e => {
             if (e.type == "free_exam") {
                 chosen_free_choice_exams.push({
                     name: e.selection.name,
                     credits: e.selection.credits,
-                    chosen_year: year
+                    chosen_year: e.year
                 });
             }
             else {
-                if (e.selection) {
-                    chosen_exams.push({
-                        exam_id: e.selection.id,
-                        chosen_year: year,
-                        credits: e.selection.credits,
-                        compulsory_exam_id: e.type == "compulsory_exam" ? e.id : null,
-                        compulsory_group_id: e.type == "compulsory_group" ? e.id : null,
-                        free_choice_exam_id: e.type == "free_choice_exam" ? e.id : null
-                    });
-                }
+                // The exams added by the student have an id like "custom-1", as they
+                // do not correspond to any choice in the curriculum.
+                const id = Number.isInteger(e.id) ? e.id : null;
+                chosen_exams.push({
+                    exam_id: e.selection.id,
+                    chosen_year: e.year,
+                    credits: e.selection.credits,
+                    compulsory_exam_id: e.type == "compulsory_exam" ? id : null,
+                    compulsory_group_id: e.type == "compulsory_group" ? id : null,
+                    free_choice_exam_id: e.type == "free_choice_exam" ? id : null
+                });
             }
         });
 
-        var payload = new URLSearchParams();
+        return {
+            curriculum_id: this.state.selected_curriculum.id,
+            note: this.state.note,
+            chosen_exams,
+            chosen_free_choice_exams
+        };
+    }
 
-        for (var i = 0; i < chosen_exams.length; i++) {
-            payload.append(`data[ChosenExam][${i}][exam_id]`, chosen_exams[i].exam_id);
-            payload.append(`data[ChosenExam][${i}][chosen_year]`, chosen_exams[i].chosen_year);
-            payload.append(`data[ChosenExam][${i}][credits]`, chosen_exams[i].credits);
-            payload.append(`data[ChosenExam][${i}][compulsory_exam_id]`, chosen_exams[i].compulsory_exam_id);
-            payload.append(`data[ChosenExam][${i}][compulsory_group_id]`, chosen_exams[i].compulsory_group_id);
-            payload.append(`data[ChosenExam][${i}][free_choice_exam_id]`, chosen_exams[i].free_choice_exam_id);
+    async save(state) {
+        if (this.state.saving) return;
+        this.setState({ saving: true, save_error: null });
+
+        try {
+            const payload = { ...this.getContent(), state };
+            const proposal = this.props.id !== undefined
+                ? await restClient.patch(`proposals/${this.props.id}`, payload)
+                : await restClient.post('proposals', payload);
+
+            this.props.onSaved(proposal);
+        } catch(e) {
+            // Everything is still in the page: the user can fix the problem and try again
+            this.setState({ saving: false, save_error: e.message });
         }
-
-        for (var i = 0; i < chosen_free_choice_exams.length; i++) {
-            payload.append(`data[ChosenFreeChoiceExam][${i}][name]`, chosen_free_choice_exams[i].name);
-            payload.append(`data[ChosenFreeChoiceExam][${i}][credits]`, chosen_free_choice_exams[i].credits);
-            payload.append(`data[ChosenFreeChoiceExam][${i}][chosen_year]`, chosen_free_choice_exams[i].chosen_year);
-        }
-
-        payload.append('curriculum_id', this.state.selected_curriculum.id);
-        payload.append('academic_year', this.state.selected_degree.academic_year);
-
-        if (draft)
-            payload.append('action-save', "true");
-        else
-            payload.append('action-close', "true");
-
-        payload.append('_csrfToken', this.props.csrfToken);
-
-        payload.append('note', this.state.note);
-
-        submitForm(window.location.href, 'post', payload);
     }
 
     renderCurriculaSelection() {
@@ -584,6 +576,9 @@ export class ProposalEdit extends React.Component {
             (invalid_credits_exams.length == 0);
 
         return <div>
+            { this.state.save_error && <div className="alert alert-danger" role="alert">
+                <strong>Il piano non è stato salvato.</strong> { this.state.save_error }
+            </div> }
             { submit_enabled || <div>Il piano non può essere sottomesso per i seguenti motivi:</div>}
             <ul id="proposalWarning">
                 {missing_selections > 0 &&

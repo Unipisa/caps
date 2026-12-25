@@ -9,9 +9,14 @@ import Proposals from '../components/Proposals';
 class CapsProposalsController extends CapsAppController {
     edit(params) {
         const id = (params.pass.length > 0) ? params.pass[0] : undefined;
+        const onSaved = proposal => {
+            window.location.href = this.root + (proposal.state === 'draft'
+                ? 'users/view'
+                : `proposals/view/${proposal.id}`);
+        };
 
         ReactDOM.render(
-            <ProposalEdit root={this.root} id={id} csrfToken={params._csrfToken}></ProposalEdit>,
+            <ProposalEdit root={this.root} id={id} onSaved={onSaved}></ProposalEdit>,
             document.querySelector('#app')
         );
     }

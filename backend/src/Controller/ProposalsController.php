@@ -30,8 +30,6 @@ use Cake\Core\Configure;
 use Cake\Database\Expression\QueryExpression;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Exception\ForbiddenException;
-use Cake\Mailer\Mailer;
-use Cake\I18n\DateTime as CakeDateTime;
 use Dompdf\Dompdf;
 use DateTime;
 
@@ -88,52 +86,6 @@ class ProposalsController extends AppController
                 'ChosenExams.CompulsoryGroups.Groups',
                 'Curricula.Degrees', 'ProposalAuths', 'Attachments.Proposals', 'Attachments.Proposals.ProposalAuths' ])
         ->firstOrFail();
-    }
-
-    private function createProposalEmail($proposal)
-    {
-        $email = new Mailer('default');
-
-        // Find the address that need to be notified in Cc, if any
-        $cc_addresses = array_map(
-            function ($address) {
-                return trim($address);
-            },
-            explode(',', $this->getSetting('notified-emails'))
-        );
-        $cc_addresses = array_filter($cc_addresses, function ($address) {
-            return trim($address) != "";
-        });
-        if (count($cc_addresses) > 0) {
-            $email->addCc($cc_addresses);
-        }
-
-        $email->setViewVars([ 'settings' => $this->getSettings(), 'proposal' => $proposal ])
-            ->setEmailFormat('html');
-
-        return $email;
-    }
-
-    private function notifySubmission($id)
-    {
-        if ($this->user['email'] == "" || $this->user['email'] == null) {
-            return;
-        }
-
-        $proposal = $this->get_proposal($id);
-
-        if (! $proposal['curriculum']['degree']['submission_confirmation'])
-            return;
-
-        $email = $this->createProposalEmail($proposal)
-            ->setTo($this->user['email'])
-            ->setSubject('Piano di studi sottomesso');
-        $email->viewBuilder()->setTemplate('submission');
-        try {
-            $email->send();
-        } catch (\Exception $e) {
-            $this->log("Could not send the submission confirmation email: " . $e->getMessage());
-        }
     }
 
     public function index()
@@ -304,170 +256,29 @@ class ProposalsController extends AppController
     }
 
     /**
-     * Keep only the given scalar fields of the rows sent by the browser, so that the ORM always
-     * creates new records. In particular this drops the special key `_ids` and any nested array,
-     * that would allow one to attach records belonging to other proposals.
-     *
-     * @param mixed $rows The rows as received in the request.
-     * @param string $required Rows without this field are discarded.
-     * @param array $fields The fields to keep.
-     * @return array
+     * Page to create or edit a proposal: the data is loaded and saved through the API.
      */
-    private function newRows(mixed $rows, string $required, array $fields): array
-    {
-        $result = [];
-        foreach (is_array($rows) ? $rows : [] as $key => $row) {
-            if (!is_int($key) || !is_array($row)) {
-                continue;
-            }
-            $row = array_filter(array_intersect_key($row, array_flip($fields)), 'is_scalar');
-            if (array_key_exists($required, $row)) {
-                $result[] = $row;
-            }
-        }
-
-        return $result;
-    }
-
     public function edit($proposal_id = null)
     {
-        $action = null;
+        $this->request->allowMethod(['get', 'head']);
+
         if ($proposal_id != null) {
-            $action = "update";
-            $proposal = $this->Proposals->find()->contain([
-                'Curricula', 'Users', 'ChosenExams', 'ChosenFreeChoiceExams' ])
-                ->where([ 'Proposals.id' => $proposal_id ])
-                ->firstOrFail();
+            $proposal = $this->Proposals->get($proposal_id);
 
             // Check if the user is the right user
-            if ($proposal['user']['id'] != $this->user['id'] && !$this->user['admin']) {
+            if ($proposal['user_id'] != $this->user['id'] && !$this->user['admin']) {
                 throw new ForbiddenException();
             }
+
+            // Only drafts can be edited: approved and rejected proposals must be duplicated,
+            // or brought back to draft by an administrator.
+            if ($proposal['state'] !== 'draft') {
+                return $this->redirect(['action' => 'view', $proposal['id']]);
+            }
         } else {
-            $action = "create";
             $proposal = new Proposal();
-            $proposal->user = $this->user;
         }
 
-        // Only drafts can be edited: approved and rejected proposals must be duplicated,
-        // or brought back to draft by an administrator.
-        if (!$proposal->isNew() && $proposal['state'] !== 'draft') {
-            return $this->redirect(['action' => 'view', $proposal['id']]);
-        }
-
-        if ($this->request->is('post')) {
-            // Select the action desired by the user
-            if (array_key_exists('action-close', $this->request->getData())) {
-                $action = 'close';
-            } else {
-                $action = 'save';
-            }
-
-            $data = $this->request->getData('data');
-            $cur_id = $this->request->getData('curriculum_id');
-
-            if (!is_array($data)) {
-                $data = [];
-            }
-
-            $patch_data = [];
-            if (array_key_exists('ChosenExam', $data)) {
-                $patch_data['chosen_exams'] = $this->newRows($data['ChosenExam'], 'exam_id', [
-                    'exam_id', 'credits', 'chosen_year',
-                    'compulsory_exam_id', 'compulsory_group_id', 'free_choice_exam_id',
-                ]);
-            }
-            if (array_key_exists('ChosenFreeChoiceExam', $data)) {
-                $patch_data['chosen_free_choice_exams'] = $this->newRows(
-                    $data['ChosenFreeChoiceExam'],
-                    'name',
-                    ['name', 'credits', 'chosen_year']
-                );
-            }
-            $patch_data['note'] = $this->request->getData('note') ?? '';
-
-            // If the proposal was already submitted, we may have the data set in chosen_exams and
-            // chosen_free_choice_exams: we need to get rid of it to replace with the new one.
-            if ($proposal['id'] != null) {
-                $this->Proposals->ChosenExams->deleteAll([ 'proposal_id' => $proposal['id'] ]);
-                $this->Proposals->ChosenFreeChoiceExams->deleteAll([ 'proposal_id' => $proposal['id'] ]);
-            }
-
-            $proposal['chosen_exams'] = [];
-            $proposal['chosen_free_choice_exams'] = [];
-
-            if (! $proposal->isNew()) {
-                $this->Proposals->save($proposal);
-            }
-
-            $proposal = $this->Proposals->patchEntity($proposal, $patch_data, [
-                'associated' => ['ChosenExams', 'ChosenFreeChoiceExams'],
-            ]);
-
-            if ($action == 'close') {
-                // Before saving, if the action is 'action-close', we need to check if the user has already submitted
-                // other proposals. If that's the case, we save it as draft and throw an error.
-                $previous_proposals = $this->Proposals->find()->contain(['Users'])
-                    ->where(['Users.id' => $this->user->id, 'state' => 'submitted'])
-                    ->count();
-
-                if ($previous_proposals > 0) {
-                    $this->Flash->error('Non è possibile sottomettere più di un piano alla volta: il piano è stato salvato come bozza.');
-                    $proposal['state'] = 'draft';
-                } else {
-                    $proposal['state'] = 'submitted';
-                    $proposal['submitted_date'] = CakeDateTime::now();
-                }
-            } else {
-                $proposal['state'] = 'draft';
-            }
-
-            $proposal['curriculum_id'] = $cur_id;
-
-            if ($this->Proposals->save($proposal)) {
-                $this->logProposalAction($proposal, $action, []);
-                if ($proposal['state'] == 'submitted') {
-                    $this->notifySubmission($proposal['id']);
-
-                    return $this->redirect(['action' => 'view', $proposal['id']]);
-                } else {
-                    return $this->redirect([ 'controller' => 'users', 'action' => 'view' ]);
-                }
-            } else {
-                $this->Flash->error("Errore nel salvataggio del piano.");
-
-                $this->log('Errore nel salvataggio del piano con id = ' . $proposal['id'] . '\n');
-
-                if ($proposal->hasErrors()) {
-                    $this->log(var_export($proposal->getErrors(), true));
-                }
-                else {
-                    $this->log("Il piano non contiene errori.");
-                }
-
-                if ($proposal['id'])
-                {
-                    return $this->redirect(['action' => 'edit', $proposal['id']]);
-                }
-                else
-                {
-                    return $this->redirect(['controller' => 'users', 'action' => 'view' ]);
-                }
-            }
-        }
-
-        $this->set(
-            'curricula',
-            $this->Proposals->Curricula
-            ->find()
-            ->contain([ 'Degrees' ])
-            ->find(
-                'list',
-                valueField: function ($c) {
-                    return $c->toString();
-                }
-            )
-        );
         $this->set('proposal', $proposal);
     }
 }

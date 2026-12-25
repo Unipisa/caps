@@ -35,7 +35,7 @@ Paths below are relative to `/api/v1`. Multiword resources accept underscore and
 | form_templates | GET list/item | non-admin enabled templates only | none |
 | users | GET item | self or admin; nested document owners redacted | RecordSecurityTest |
 | forms | GET list/item; PATCH/DELETE item; POST item/share | owner/admin; list ownership; states; sharing | RecordSecurityTest |
-| proposals | GET list/item; PATCH/DELETE item; POST item/share | owner/admin; supervisor read; secret scoped read; states | RecordSecurityTest |
+| proposals | GET list/item; POST list; PATCH/DELETE item; POST item/share | owner/admin; supervisor read; secret scoped read; states | RecordSecurityTest, ProposalSaveTest |
 | documents | GET list; POST item route; DELETE item | owner-scoped metadata or staff; admin writes | AdminTokenAuthenticationTest |
 | form_attachments | GET list; POST item route; DELETE item | form owner/admin reads and uploads; uploader/admin deletes | RecordSecurityTest |
 | form_auths | GET list | admin; secrets excluded; non-admin policy unresolved | none |

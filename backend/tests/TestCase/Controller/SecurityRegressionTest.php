@@ -53,49 +53,38 @@ class SecurityRegressionTest extends MyIntegrationTestCase
         return [$proposal, $exam, $chosen, $free];
     }
 
-    public function testEditCannotTakeExamsFromAnotherProposal(): void
+    private function patchProposal(array $payload): void
     {
-        [$other, , $chosen, $free] = $this->otherProposal();
-        $this->studentSession();
-
-        foreach ([
-            ['ChosenExam' => ['_ids' => ['exam_id' => $chosen->id]], 'ChosenFreeChoiceExam' => ['_ids' => [$free->id]]],
-            ['ChosenExam' => ['_ids' => [$chosen->id]], 'ChosenFreeChoiceExam' => ['_ids' => ['name' => $free->id]]],
-            ['ChosenExam' => 'x', 'ChosenFreeChoiceExam' => ['x', ['id' => $free->id]]],
-        ] as $data) {
-            $this->enableCsrfToken();
-            $this->post('/proposals/edit/1', ['action-save' => 'true', 'curriculum_id' => 1, 'data' => $data]);
-            $this->assertResponseCode(302);
-            $this->assertSame($other->id, $this->table('ChosenExams')->get($chosen->id)->proposal_id);
-            $this->assertSame($other->id, $this->table('ChosenFreeChoiceExams')->get($free->id)->proposal_id);
-        }
+        $this->session(['csrfToken' => 'regression-csrf-token']);
+        $this->configRequest(['headers' => [
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => 'regression-csrf-token',
+        ]]);
+        $this->patch('/api/v1/proposals/1', json_encode($payload));
     }
 
-    public function testEditStillSavesTheRowsSentByTheFrontend(): void
+    public function testEditCannotTakeExamsFromAnotherProposal(): void
     {
-        [, $exam, , $free] = $this->otherProposal();
+        [$other, $exam, $chosen, $free] = $this->otherProposal();
         $this->studentSession();
-        $this->enableCsrfToken();
-        $this->post('/proposals/edit/1', ['action-close' => 'true', 'curriculum_id' => 1, 'note' => 'n', 'data' => [
-            'ChosenExam' => [[
-                'exam_id' => $exam->id, 'chosen_year' => 2, 'credits' => 6, 'compulsory_exam_id' => 'null',
-                'compulsory_group_id' => 'null', 'free_choice_exam_id' => 'null',
-            ]],
-            'ChosenFreeChoiceExam' => [
-                ['id' => $free->id, 'name' => 'Mine', 'chosen_year' => 3, 'credits' => 9],
-            ],
-        ]]);
+        $row = ['credits' => 6, 'chosen_year' => 1];
 
-        $this->assertRedirect('/proposals/view/1');
-        $saved = $this->table('Proposals')->get(1, contain: ['ChosenExams', 'ChosenFreeChoiceExams']);
-        $this->assertSame('submitted', $saved->state);
-        $this->assertCount(1, $saved->chosen_exams);
-        $this->assertSame($exam->id, $saved->chosen_exams[0]->exam_id);
-        $this->assertSame(2, $saved->chosen_exams[0]->chosen_year);
-        $this->assertNull($saved->chosen_exams[0]->compulsory_exam_id);
-        $this->assertCount(1, $saved->chosen_free_choice_exams);
-        $this->assertSame('Mine', $saved->chosen_free_choice_exams[0]->name);
-        $this->assertSame('Free', $this->table('ChosenFreeChoiceExams')->get($free->id)->name);
+        foreach ([
+            // Unknown keys in the main object are ignored
+            [['_ids' => [$chosen->id]], 200],
+            [['chosen_exams' => ['_ids' => [$chosen->id]]], 400],
+            [['chosen_free_choice_exams' => ['_ids' => [$free->id]]], 400],
+            [['chosen_exams' => [['id' => $chosen->id]]], 400],
+            [['chosen_exams' => 'x'], 400],
+            [['chosen_exams' => [['id' => $chosen->id, 'proposal_id' => 1, 'exam_id' => $exam->id] + $row]], 200],
+            [['chosen_free_choice_exams' => [['id' => $free->id, 'proposal_id' => 1, 'name' => 'Mine'] + $row]], 200],
+        ] as $i => [$payload, $code]) {
+            $this->patchProposal($payload);
+            $this->assertResponseCode($code, "case $i");
+            $this->assertSame($other->id, $this->table('ChosenExams')->get($chosen->id)->proposal_id);
+            $this->assertSame($other->id, $this->table('ChosenFreeChoiceExams')->get($free->id)->proposal_id);
+            $this->assertSame('Free', $this->table('ChosenFreeChoiceExams')->get($free->id)->name);
+        }
     }
 
     public static function closedStates(): array
@@ -108,10 +97,14 @@ class SecurityRegressionTest extends MyIntegrationTestCase
     {
         $this->table('Proposals')->updateAll(['state' => $state], ['id' => 1]);
         $this->studentSession();
-        $this->enableCsrfToken();
-        $this->post('/proposals/edit/1', ['action-close' => 'true', 'curriculum_id' => 1, 'note' => 'changed']);
 
+        $this->get('/proposals/edit/1');
         $this->assertRedirect('/proposals/view/1');
+
+        foreach ([['note' => 'changed'], ['curriculum_id' => 1], ['chosen_exams' => []]] as $payload) {
+            $this->patchProposal($payload);
+            $this->assertResponseCode(403);
+        }
         $proposal = $this->table('Proposals')->get(1);
         $this->assertSame($state, $proposal->state);
         $this->assertNotSame('changed', $proposal->note);

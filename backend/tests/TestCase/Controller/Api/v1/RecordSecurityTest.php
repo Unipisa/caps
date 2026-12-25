@@ -35,7 +35,7 @@ class RecordSecurityTest extends MyIntegrationTestCase
         $cases = [];
         foreach (['forms' => 'Forms', 'proposals' => 'Proposals'] as $endpoint => $table) {
             foreach (['draft', 'submitted'] as $state) {
-                foreach ([[], ['state' => 'approved'], ['data' => '{"answer":"changed"}']] as $i => $payload) {
+                foreach ([[], ['state' => 'approved'], ['data' => '{"answer":"changed"}', 'note' => 'changed']] as $i => $payload) {
                     foreach ([false, true] as $supervisor) {
                         $cases["$endpoint/$state/$i/" . (int)$supervisor] = [$endpoint, $table, $state, $payload, $supervisor];
                     }
@@ -207,7 +207,7 @@ class RecordSecurityTest extends MyIntegrationTestCase
         $before = $table->get(1)->toArray();
         $this->adminSession();
 
-        $this->patchJson($endpoint, ['state' => 'draft', 'data' => '{"answer":"changed"}']);
+        $this->patchJson($endpoint, ['state' => 'draft', 'data' => '{"answer":"changed"}', 'note' => 'changed']);
 
         $this->assertResponseCode(403);
         $this->assertEquals($before, $table->get(1)->toArray());
