@@ -17,16 +17,10 @@ class CapsProposalsController extends CapsAppController {
     }
 
     view(params) {
-        const id = (params.pass.length > 0) ? params.pass[0] : undefined;
-
-        const target = document.querySelector('#app')
-
-        if (target) {
-            ReactDOM.render(
-                <ProposalView root={this.root} id={id} csrfToken={params._csrfToken}></ProposalView>,
-                
-            );
-        }
+        ReactDOM.render(
+            <ProposalView root={this.root} id={params.pass[0]} csrfToken={params._csrfToken}></ProposalView>,
+            document.querySelector('#app')
+        );
     }
 
     index(params) {

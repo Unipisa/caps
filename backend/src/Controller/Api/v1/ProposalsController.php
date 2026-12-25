@@ -96,6 +96,8 @@ class ProposalsController extends RestController
             $this->JSONResponse(ResponseCode::Forbidden, null, "Access not allowed to this proposal");
         }
         else {
+            // This may depend on the secrets in the session, that the frontend does not know
+            $p->set('can_add_attachment', $this->user->canAddAttachment($p, $this->getSecrets()));
             $this->JSONResponse(ResponseCode::Ok, $p);
         }       
     }
@@ -241,6 +243,7 @@ class ProposalsController extends RestController
         }
 
         if ($this->Proposals->ProposalAuths->save($proposal_auth)) {
+            $this->logProposalAction($proposal, 'share', ['email' => $proposal_auth['email']]);
             $email = $this->createProposalEmail($proposal)
             ->setTo($proposal_auth['email'])
             ->setSubject('[CAPS] richiesta di parere su piano di studi');

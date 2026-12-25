@@ -21,7 +21,9 @@
  * Foundation. See https://cakephp.org/ for further details.
  */
     $this->extend('/email/html/proposal_base');
+    // The email is sent by the API: without prefix => false the link would point to the API as well
     $url = $this->Url->build([
+        "prefix" => false,
         "controller" => "proposals",
         "action" => "view",
         $proposal['id'],

@@ -26,16 +26,12 @@ namespace App\Controller;
 use App\Caps\Utils;
 use App\Form\ProposalsFilterForm;
 use App\Model\Entity\Proposal;
-use App\Model\Entity\ProposalAuth;
 use Cake\Core\Configure;
-use Cake\Log\Log;
 use Cake\Database\Expression\QueryExpression;
 use Cake\Http\Exception\NotFoundException;
 use Cake\Http\Exception\ForbiddenException;
 use Cake\Mailer\Mailer;
 use Cake\I18n\DateTime as CakeDateTime;
-use Cake\Utility\Security;
-use Cake\Validation\Validation;
 use Dompdf\Dompdf;
 use DateTime;
 
@@ -140,50 +136,6 @@ class ProposalsController extends AppController
         }
     }
 
-    private function notifyApproval($id)
-    {
-        $proposal = $this->get_proposal($id);
-        if ($proposal['user']['email'] == "" || $proposal['user']['email'] == null) {
-            return;
-        }
-
-        if (! $proposal['curriculum']['degree']['approval_confirmation'])
-            return;
-
-        $email = $this->createProposalEmail($proposal)
-            ->setTo($proposal['user']['email'])
-            ->setSubject('Piano di studi approvato');
-        $email->viewBuilder()->setTemplate('approval');
-
-        try {
-            $email->send();
-        } catch (\Exception $e) {
-            $this->log("Could not send the approval email: " . $e->getMessage());
-        }
-    }
-
-    private function notifyRejection($id)
-    {
-        $proposal = $this->get_proposal($id);
-
-        if ($proposal['user']['email'] == "" || $proposal['user']['email'] == null) {
-            return;
-        }
-        
-        if (! $proposal['curriculum']['degree']['rejection_confirmation'])
-            return;
-
-        $email = $this->createProposalEmail($proposal)
-            ->setTo($proposal['user']['email'])
-            ->setSubject('Piano di studi rifiutato');
-        $email->viewBuilder()->setTemplate('rejection');
-        try {
-            $email->send();
-        } catch (\Exception $e) {
-            $this->log("Could not send the rejection email: " . $e->getMessage());
-        }    
-    }
-
     public function index()
     {
         $this->request->allowMethod(['get', 'head']);
@@ -224,12 +176,7 @@ class ProposalsController extends AppController
         $proposal = $proposal->removeSecrets($secrets);
 
         $this->set('proposal', $proposal);
-        $this->set('secrets', $secrets);
-        $this->set('settings', $this->getSettings()); 
-
-        // Having this is apparently the only way to enforce validation on
-        // the e-mail given in the input.
-        $this->set('proposal_auth', new ProposalAuth());
+        $this->set('settings', $this->getSettings());
         $this->viewBuilder()->setOption('serialize', 'proposal');
     }
 
@@ -522,129 +469,5 @@ class ProposalsController extends AppController
             )
         );
         $this->set('proposal', $proposal);
-    }
-
-    public function share($id)
-    {
-        $proposal = $this->get_proposal($id);
-
-        if (!$this->user['admin'] && $this->user['id'] != $proposal['user_id']) {
-            throw new ForbiddenException();
-        }
-
-        if ($proposal['state'] != 'submitted') {
-            throw new ForbiddenException('Si può chiedere un parere solo su piani sottomessi.');
-        }
-
-        if (! $proposal['curriculum']['degree']->isSharingEnabled($this->user)) {
-            throw new ForbiddenException('Richiesta parere disabilitata per questo corso di Laurea');
-        }
-
-        $proposal_auth = new ProposalAuth();
-
-        if ($this->request->is('post')) {
-            $proposal_auth['proposal_id'] = $proposal['id'];
-            $proposal_auth['email'] = $this->request->getData('email');
-            $proposal_auth['secret'] = base64_encode(Security::randomBytes(8));
-
-            // Validate the email
-            if (! Validation::email($proposal_auth['email']))
-            {
-                $this->Flash->error('Email non valida');
-                return $this->redirect(['action' => 'view', $proposal['id']]);
-            }
-
-            if ($this->Proposals->ProposalAuths->save($proposal_auth)) {
-                $this->logProposalAction($proposal, "share", ["email" => $proposal_auth['email']]);
-                $email = $this->createProposalEmail($proposal)
-                ->setTo($proposal_auth['email'])
-                ->setSubject('[CAPS] richiesta di parere su piano di studi');
-                $email->setViewVars(['proposal_auth' => $proposal_auth]);
-                $email->viewBuilder()->setTemplate('share');
-                
-                try {
-                    $email->send();
-                } catch (\Exception $e) {
-                    $this->log("Could not send the email: " . $e->getMessage());
-                }
-
-                $this->Flash->success("inviato email a <{$proposal_auth['email']}> con richiesta di parere");
-            } else {
-                $this->Flash->error("Errore nella condivisione del piano ");
-            }
-
-            return $this->redirect(['action' => 'view', $proposal['id']]);
-        }
-        $this->set('proposal_auth', $proposal_auth);
-    }
-
-    public function adminApprove($id = null)
-    {
-        $this->request->allowMethod(['post']);
-
-        if (!$this->user['admin']) {
-            throw new ForbiddenException();
-        }
-
-        if (!$id) {
-            throw new NotFoundException(__('Errore: id non valido.'));
-        }
-
-        $proposal = $this->Proposals->get($id);
-        if (! $proposal) {
-            throw new NotFoundException(__('Errore: il piano richiesto non esiste.'));
-        }
-
-        $proposal['state'] = 'approved';
-        $proposal['approved_date'] = CakeDateTime::now();
-
-        if (! $this->Proposals->save($proposal)) {
-            $this->log('Failed to save proposal with ID = ' . $proposal->id);
-            $this->Flash->error('Impossibile approvare il piano.');
-        }
-        else {
-            $this->logProposalAction($proposal, "approve", []);
-            Log::write('debug', 
-                'User ' . $this->user->getDisplayName() . ' (user id = ' . $this->user->id . ')'
-                . ' approved the proposal with ID = ' . $proposal->id);
-            $this->notifyApproval($proposal['id']);
-        }
-
-        return $this->redirect(
-            [ 'controller' => 'proposals', 'action' => 'view', $id ]
-        );
-    }
-
-    public function adminReject($id = null)
-    {
-        $this->request->allowMethod(['post']);
-
-        if (!$this->user['admin']) {
-            throw new ForbiddenException();
-        }
-
-        if (!$id) {
-            throw new NotFoundException(__('Errore: id non valido.'));
-        }
-
-        $proposal = $this->Proposals->findById($id)
-            ->contain([ 'ChosenExams', 'ChosenFreeChoiceExams' ])
-            ->firstOrFail();
-        if (!$proposal) {
-            throw new NotFoundException(__('Errore: il piano richiesto non esiste.'));
-        }
-
-        $proposal['state'] = 'rejected';
-        $proposal['approved_date'] = null;
-        $this->Proposals->save($proposal);
-        $this->logProposalAction($proposal, "reject", []);
-        Log::write('debug', 
-            'User ' . $this->user->getDisplayName() . ' (user id = ' . $this->user->id . ')'
-            . ' rejected the proposal with ID = ' . $proposal->id);
-        $this->notifyRejection($proposal['id']);
-
-        return $this->redirect(
-            [ 'controller' => 'proposals', 'action' => 'view', $id ]
-        );
     }
 }

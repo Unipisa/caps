@@ -65,7 +65,7 @@ These are callable controller actions, not blanket permission specifications. In
 | FreeChoiceExams | adminAdd, delete | add dedicated coverage |
 | Groups | index, view, edit, delete | add dedicated coverage |
 | Logs | index | add dedicated coverage |
-| Proposals | index, view, pdf, delete, duplicate, edit, share, adminApprove, adminReject | extend existing tests |
+| Proposals | index, view, pdf, duplicate, edit | extend existing tests |
 | Settings | index | replace placeholders and extend |
 | ThesisDefenses | index, add, view, manage, attachment | add dedicated coverage |
 | Users | view, index, login, logout, changePassword, oauth2Login, oauth2Callback | extend existing tests |

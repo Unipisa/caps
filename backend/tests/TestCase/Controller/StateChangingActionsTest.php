@@ -52,8 +52,6 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     public static function actions(): array
     {
         return [
-            ['/proposals/admin-approve/1', 'Proposals', 1, 'approved', true],
-            ['/proposals/admin-reject/1', 'Proposals', 1, 'rejected', true],
             ['/proposals/duplicate/1', 'Proposals', 1, 'duplicate', false],
             ['/attachments/delete/1', 'Attachments', 1, 'delete', false],
             ['/form-attachments/delete/1', 'FormAttachments', 1, 'delete', false],
@@ -126,12 +124,9 @@ class StateChangingActionsTest extends MyIntegrationTestCase
         if ($outcome === 'delete') {
             $this->assertFalse($table->exists(['id' => $id]));
             $this->assertSame($count - 1, $table->find()->count());
-        } elseif ($outcome === 'duplicate') {
+        } else {
             $this->assertSame($count + 1, $table->find()->count());
             $this->assertSame('draft', $table->find()->where(['id !=' => $id])->firstOrFail()->state);
-        } else {
-            $this->assertSame($outcome, $table->get($id)->state);
-            $this->assertMailCount(1);
         }
     }
 
@@ -156,9 +151,13 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     {
         $this->adminSession();
         $this->session(['csrfToken' => base64_encode(str_repeat('e', 32))]);
+        $this->configRequest(['headers' => [
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => 'wrong-token',
+        ]]);
         $before = $this->getTableLocator()->get('Proposals')->get(1)->toArray();
 
-        $this->post('/proposals/admin-approve/1', ['_csrfToken' => 'wrong-token']);
+        $this->patch('/api/v1/proposals/1', json_encode(['state' => 'approved']));
 
         $this->assertResponseCode(403);
         $this->assertEquals($before, $this->getTableLocator()->get('Proposals')->get(1)->toArray());
@@ -179,8 +178,6 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     public static function toolbarForms(): array
     {
         return [
-            ['/proposals/view/1', '/proposals/admin-approve/1'],
-            ['/proposals/view/1', '/proposals/admin-reject/1'],
             ['/curricula/view/2', '/curricula/delete/2'],
             ['/degrees/view/2', '/degrees/delete/2'],
             ['/exams/view/2', '/exams/delete/2'],
@@ -193,13 +190,6 @@ class StateChangingActionsTest extends MyIntegrationTestCase
     {
         $this->adminSession();
         $this->session(['csrfToken' => base64_encode(str_repeat('t', 32))]);
-        if ($page === '/proposals/view/1') {
-            $table = $this->getTableLocator()->get('Proposals');
-            $proposal = $table->get(1);
-            $proposal->state = 'submitted';
-            $table->saveOrFail($proposal);
-        }
-
         $this->get($page);
 
         $this->assertResponseOk(strip_tags((string)$this->_response->getBody()));
@@ -212,23 +202,7 @@ class StateChangingActionsTest extends MyIntegrationTestCase
         $this->assertSame('post', strtolower($form->getAttribute('method')));
         $this->assertCount(1, $xpath->query('.//button[@type="submit"]', $form));
         $button = $xpath->query('.//button[@type="submit"]', $form)->item(0);
-        $color = $action === '/proposals/admin-approve/1' ? 'btn-success' : 'btn-danger';
-        $this->assertSame('btn btn-sm ' . $color . ' mr-2', $button->getAttribute('class'));
-        if ($page === '/proposals/view/1') {
-            $approved = $action === '/proposals/admin-approve/1';
-            $icon = $approved ? 'fa-check' : 'fa-times';
-            $caption = $approved ? 'Accetta' : 'Rifiuta';
-            $this->assertCount(1, $xpath->query(
-                './/button[@type="submit"]/i[@class="fas ' . $icon . '"]',
-                $form
-            ));
-            $captions = $xpath->query(
-                './/button[@type="submit"]/span[@class="d-none d-md-inline"]',
-                $form
-            );
-            $this->assertCount(1, $captions);
-            $this->assertSame($caption, $captions->item(0)->textContent);
-        }
+        $this->assertSame('btn btn-sm btn-danger mr-2', $button->getAttribute('class'));
         $this->assertCount(0, $xpath->query('//a[@href="' . $action . '"]'));
         $tokens = $xpath->query('.//input[@name="_csrfToken"]', $form);
         $this->assertCount(1, $tokens);

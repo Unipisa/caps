@@ -5,43 +5,45 @@ import Attachment from './Attachment';
 import Card from './Card';
 import Share from './Share';
 
-class AttachmentDocumentsBlock extends React.Component {
-
-    constructor(props) {
-        super(props);
-
-        this.count = this.props.attachments.length + this.props.auths.length;
+/**
+ * Attachments, comments and requests of opinion on a proposal, in chronological order.
+ *
+ * Properties:
+ *
+ *  info_text: optional text displayed before the list
+ *  user: the logged user; if given, the attachments that they can delete have a delete button
+ *  onDeleteClicked: callback for the delete button
+ *  showSignatures: load the digital signatures of the PDF files
+ *  children: displayed after the list
+ */
+function AttachmentDocumentsBlock({ root, controller, title, attachments, auths, info_text, user,
+    onDeleteClicked, showSignatures, className, children }) {
+    if (attachments.length + auths.length == 0 && !children) {
+        return "";
     }
 
-    render() {
-        if (this.count == 0) {
-            return "";
-        }
+    const rows = [
+        ...attachments.map(a => ({
+            created: a.created,
+            element: <Attachment key={"attachment-" + a.id} root={root} controller={controller} attachment={a}
+                showSignatures={showSignatures}
+                showDeleteButton={user && (user.admin || user.id === a.user_id)}
+                onDeleteClicked={onDeleteClicked} />
+        })),
+        ...auths.map(a => ({
+            created: a.created,
+            element: <Share key={"proposal-share-" + a.id} auth={a} />
+        })),
+    ];
+    rows.sort((a, b) => new Date(a.created) - new Date(b.created));
 
-        var rows = [];
-
-        for (var a of this.props.attachments) {
-            rows.push(<Attachment controller={this.props.controller} root={this.props.root} key={"attachment-" + a.id} attachment={a}></Attachment>);
-        }
-
-        for (var a of this.props.auths) {
-            rows.push(<Share key={"proposal-share-" + a.id} auth={a}></Share>);
-        }
-
-        // Sort the rows according to the "created" attribute
-        rows.sort((a, b) => {
-            const ad = a.props.attachment ? a.props.attachment.created : a.props.auth.created;
-            const bd = b.props.attachment ? b.props.attachment.created : b.props.auth.created;
-            return Date.parse(ad) - Date.parse(bd);
-        });
-
-        return <Card title={this.props.title}>
-            <ul className="attachments">
-                {rows}
-            </ul>
-        </Card>;
-    }
-
+    return <Card title={title} className={className}>
+        { info_text && <p>{info_text}</p> }
+        <ul className="attachments">
+            { rows.map(row => row.element) }
+        </ul>
+        { children }
+    </Card>;
 }
 
 export default AttachmentDocumentsBlock;

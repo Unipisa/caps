@@ -132,17 +132,122 @@ class ProposalsControllerTest extends MyIntegrationTestCase
         $this->assertEquals($originalData, $proposals->get(1, contain: $contain)->toArray());
     }
 
-    public function testAdminApproveSendsConfiguredEmail(): void
+    public static function evaluations(): array
     {
+        return [['approved', 'Piano di studi approvato'], ['rejected', 'Piano di studi rifiutato']];
+    }
+
+    #[DataProvider('evaluations')]
+    public function testEvaluationSendsConfiguredEmail(string $state, string $subject): void
+    {
+        $degrees = $this->getTableLocator()->get('Degrees');
+        $degrees->updateAll(['approval_confirmation' => true, 'rejection_confirmation' => true], []);
+        $this->setProposalState('submitted');
         $this->adminSession();
 
-        $this->enableCsrfToken();
-        $this->post('/proposals/admin-approve/1');
+        $this->sendJson('patch', '/api/v1/proposals/1', ['state' => $state]);
 
-        $this->assertRedirect('/proposals/view/1');
+        $this->assertResponseOk();
         $this->assertMailCount(1);
         $this->assertMailSentTo('mario.rossi@rossi.com');
-        $this->assertMailSubjectContains('Piano di studi approvato');
+        $this->assertMailSubjectContains($subject);
+    }
+
+    public function testEvaluationAndSharingAreOnlyAvailableThroughTheApi(): void
+    {
+        $this->setProposalState('submitted');
+        $before = $this->getTableLocator()->get('Proposals')->get(1)->toArray();
+        $this->adminSession();
+
+        foreach (['admin-approve', 'admin-reject', 'share'] as $action) {
+            $this->enableCsrfToken();
+            $this->post("/proposals/$action/1", ['email' => 'reviewer@example.org']);
+            $this->assertResponseCode(404);
+        }
+
+        $this->assertEquals($before, $this->getTableLocator()->get('Proposals')->get(1)->toArray());
+        $this->assertMailCount(0);
+    }
+
+    public static function sharingCases(): array
+    {
+        return [
+            'enabled, owner' => [1, 1, 'submitted', 'reviewer@example.org', 200],
+            'enabled, admin' => [1, 2, 'submitted', 'reviewer@example.org', 200],
+            'enabled, other student' => [1, 3, 'submitted', 'reviewer@example.org', 403],
+            'admin only, owner' => [2, 1, 'submitted', 'reviewer@example.org', 403],
+            'admin only, admin' => [2, 2, 'submitted', 'reviewer@example.org', 200],
+            'disabled, admin' => [0, 2, 'submitted', 'reviewer@example.org', 403],
+            'draft' => [1, 2, 'draft', 'reviewer@example.org', 403],
+            'invalid email' => [1, 2, 'submitted', 'invalid', 400],
+        ];
+    }
+
+    #[DataProvider('sharingCases')]
+    public function testShare(int $sharing, int $userId, string $state, string $email, int $code): void
+    {
+        $this->getTableLocator()->get('Degrees')->updateAll(['enable_sharing' => $sharing], []);
+        $this->setProposalState($state);
+        $auths = $this->getTableLocator()->get('ProposalAuths');
+        $logs = $this->getTableLocator()->get('Logs');
+        $auths->deleteAll([]);
+        $logs->deleteAll([]);
+        $userId === 2 ? $this->adminSession() : $this->studentSession($userId);
+
+        $this->sendJson('post', '/api/v1/proposals/1/share', ['email' => $email]);
+
+        $this->assertResponseCode($code);
+        $sent = $code === 200 ? 1 : 0;
+        $this->assertMailCount($sent);
+        $this->assertSame($sent, $auths->find()->count());
+        $entries = $logs->find()->all()->toList();
+        $this->assertCount($sent, $entries);
+        if ($sent) {
+            $this->assertMailSentTo($email);
+            $secret = $auths->find()->firstOrFail()->secret;
+            $this->assertMailContainsHtml('/proposals/view/1?secret=' . urlencode($secret) . '"');
+            $this->assertSame('share', $entries[0]->action);
+            $this->assertSame($userId, $entries[0]->user_id);
+            $this->assertSame(['email' => $email], json_decode($entries[0]->detail, true));
+        }
+    }
+
+    public function testApiTellsWhoCanAddAttachments(): void
+    {
+        $this->getTableLocator()->get('ProposalAuths')->updateAll(['secret' => 'TOPSECRET'], ['id' => 1]);
+        $canAdd = function (): bool {
+            $this->get('/api/v1/proposals/1');
+            $this->assertResponseOk();
+
+            return json_decode((string)$this->_response->getBody(), true)['data']['can_add_attachment'];
+        };
+
+        $this->studentSession();
+        $this->assertTrue($canAdd());
+        $this->adminSession();
+        $this->assertTrue($canAdd());
+
+        // Supervisors can only read, unless somebody asked for their opinion
+        $this->getTableLocator()->get('Users')->updateAll(['supervisor' => true], ['id' => 3]);
+        $this->studentSession(3);
+        $this->assertFalse($canAdd());
+        $this->session(['caps_secrets' => json_encode(['TOPSECRET'])]);
+        $this->assertTrue($canAdd());
+    }
+
+    private function setProposalState(string $state): void
+    {
+        $this->getTableLocator()->get('Proposals')->updateAll(['state' => $state], ['id' => 1]);
+    }
+
+    private function sendJson(string $method, string $url, array $payload): void
+    {
+        $this->session(['csrfToken' => 'proposals-csrf-token']);
+        $this->configRequest(['headers' => [
+            'Content-Type' => 'application/json',
+            'X-CSRF-Token' => 'proposals-csrf-token',
+        ]]);
+        $this->{$method}($url, json_encode($payload));
     }
 
     public static function deletionCases(): array

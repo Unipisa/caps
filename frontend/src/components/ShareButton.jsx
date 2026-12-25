@@ -1,43 +1,39 @@
-import React, { useState } from 'react';
+'use strict'
 
-function canShare(proposal, user) {
-    switch (proposal.curriculum.degree.enable_sharing) {
-        case 0:
-            return false;
-        case 1:
-            return (user.admin || user.id == proposal.user.id) && proposal.state == 'submitted';
-        case 2:
-            return user.admin;
-        default:
-            return false;
-    }
-}
+import React, { useRef, useState } from 'react';
+import $ from 'jquery';
+import 'bootstrap';
 
-function ShareButton({ self }) {
+/**
+ * Dropdown used to ask somebody an opinion on a proposal or on a form.
+ * The email address is passed to the onShare callback.
+ */
+function ShareButton({ onShare }) {
     const [email, setEmail] = useState("");
-    const [open, setOpen] = useState(false);
-    if (!self.state.user) return "";
-    if (!self.state.proposal) return "";
-    if (!canShare(self.state.proposal, self.state.user)) return "";
+    const toggle_ref = useRef(null);
 
-    function submit() {
-        self.share(email);
+    function onSubmit(evt) {
+        evt.preventDefault();
+        onShare(email);
         setEmail("");
-        setOpen(false);
+        $(toggle_ref.current).dropdown('hide');
     }
 
-    return  <Dropdown show={ open }>
-        <Dropdown.Toggle onClick={ () => setOpen(!open)}>Richiedi parere</Dropdown.Toggle>
-        <Dropdown.Menu className="p-3" style={{minWidth: "450px", margin: 0}}>
-            <label htmlFor="share_email">Email</label>
-            <input className="form-control"
-                name="share_email"
-                value={ email } 
-                onChange={ (e) => setEmail(e.target.value) }
-                />
-            <Button onClick={ submit }>invia richiesta</Button>
-        </Dropdown.Menu>
-    </Dropdown>
+    return <div className="dropdown">
+        <button type="button" ref={toggle_ref} className="btn btn-sm btn-primary dropdown-toggle" data-toggle="dropdown">
+            Richiedi parere
+        </button>
+        <div className="dropdown-menu p-3" style={{ minWidth: "min(450px, 80vw)" }}>
+            <form onSubmit={onSubmit}>
+                <div className="form-group">
+                    <label htmlFor="share-email">Email</label>
+                    <input className="form-control" type="email" id="share-email" required maxLength="255"
+                        value={email} onChange={evt => setEmail(evt.target.value)} />
+                </div>
+                <input type="submit" className="btn btn-primary" value="Richiedi parere" />
+            </form>
+        </div>
+    </div>;
 }
 
 export default ShareButton;

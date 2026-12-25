@@ -382,8 +382,9 @@ class Form extends CapsPage {
         } else {
             return <><Card title={this.state.form_template.name}>
                 <div className="d-flex mb-2">
-                    <AdminTools self={ this } items_name="forms" />
-                    <ShareButton self={ this } />
+                    <AdminTools user={this.state.user} item={this.state.form} onSetState={this.onSetState.bind(this)} />
+                    { this.state.user && this.state.user.admin && this.state.form && this.state.form.state == 'submitted' &&
+                        <ShareButton onShare={this.share.bind(this)} /> }
                 </div>
                 {this.renderBadges()}
                 {this.renderDraftNotice()}
@@ -402,32 +403,6 @@ class Form extends CapsPage {
             </>;
         }
     }
-
-    /*
-    async approve() {
-        try {
-            const proposal = await restClient.patch(
-                `proposals/${this.state.proposal.id}`, 
-                { state: "approved" })
-            this.flashSuccess("Piano di studi approvato");
-            this.setState({ proposal });
-        } catch(e) {
-            this.flashCatch(e);
-        }
-    }
-
-    async reject() {
-        try {
-            const proposal = await restClient.patch(
-                `proposals/${this.state.proposal.id}`, 
-                { state: "rejected" })
-            this.flashDanger("Piano di studi rifiutato");
-            this.setState({ proposal });
-        } catch(e) {
-            this.flashCatch(e);
-        }
-    }
-    */
 
     async share(email) {
         try {
