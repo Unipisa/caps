@@ -25,6 +25,7 @@ class AttachmentsControllerTest extends MyIntegrationTestCase
         'app.Proposals',
         'app.Settings',
         'app.Attachments',
+        'app.ProposalAuths',
         'app.FormTemplates',
         'app.Curricula',
         'app.Degrees',
@@ -51,6 +52,32 @@ class AttachmentsControllerTest extends MyIntegrationTestCase
         $this->studentSession(3);
         $this->get('/attachments/view/1');
         $this->assertResponseForbidden();
+    }
+
+    public function testReviewersCanOnlyOpenTheAttachmentsOfTheirProposal(): void
+    {
+        $auths = $this->getTableLocator()->get('ProposalAuths');
+        $auths->deleteAll([]);
+        $proposals = $this->getTableLocator()->get('Proposals');
+        $other = $proposals->newEmptyEntity();
+        foreach (['user_id' => 1, 'curriculum_id' => 1, 'state' => 'submitted'] as $field => $value) {
+            $other->set($field, $value);
+        }
+        $proposals->saveOrFail($other);
+        foreach ([1 => 'INVITED', $other->id => 'ELSEWHERE'] as $proposalId => $secret) {
+            $auths->saveOrFail($auths->newEntity([
+                'proposal_id' => $proposalId, 'email' => 'giovanni.blu@email.com', 'secret' => $secret,
+            ]));
+        }
+
+        foreach (['INVITED' => 200, 'ELSEWHERE' => 403] as $secret => $code) {
+            foreach (['/attachments/view/1', '/attachments/signatures/1.json'] as $url) {
+                $this->studentSession(3);
+                $this->session(['caps_secrets' => json_encode([$secret])]);
+                $this->get($url);
+                $this->assertResponseCode($code, "$secret $url");
+            }
+        }
     }
 
     /**
