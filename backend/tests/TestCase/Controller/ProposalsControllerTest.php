@@ -3,6 +3,7 @@ namespace App\Test\TestCase\Controller;
 
 use Cake\TestSuite\EmailTrait;
 use Cake\TestSuite\IntegrationTestTrait;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * UsersControllerTest class
@@ -30,6 +31,7 @@ class ProposalsControllerTest extends MyIntegrationTestCase
             'app.CompulsoryExams',
             'app.CompulsoryGroups',
             'app.FreeChoiceExams',
+            'app.Logs',
     ];
 
     public function setUp(): void
@@ -141,5 +143,61 @@ class ProposalsControllerTest extends MyIntegrationTestCase
         $this->assertMailCount(1);
         $this->assertMailSentTo('mario.rossi@rossi.com');
         $this->assertMailSubjectContains('Piano di studi approvato');
+    }
+
+    public static function deletionCases(): array
+    {
+        $cases = [];
+        foreach (['draft', 'submitted', 'approved', 'rejected'] as $state) {
+            $cases["owner, $state"] = [1, $state, $state === 'draft'];
+            $cases["admin, $state"] = [2, $state, true];
+            $cases["other student, $state"] = [3, $state, false];
+        }
+        return $cases;
+    }
+
+    #[DataProvider('deletionCases')]
+    public function testOnlyAdminsCanDeleteNonDraftProposals(int $userId, string $state, bool $allowed): void
+    {
+        $proposals = $this->getTableLocator()->get('Proposals');
+        $proposals->updateAll(['state' => $state], ['id' => 1]);
+        if ($userId === 2) {
+            $this->adminSession();
+        } else {
+            $this->studentSession($userId);
+        }
+        $this->enableCsrfToken();
+        $logs = $this->getTableLocator()->get('Logs');
+        $logs->deleteAll([]);
+
+        $this->delete('/api/v1/proposals/1');
+
+        $this->assertResponseCode($allowed ? 200 : 403);
+        $this->assertSame(!$allowed, $proposals->exists(['id' => 1]));
+        $entries = $logs->find()->all()->toList();
+        $this->assertCount($allowed ? 1 : 0, $entries);
+        if ($allowed) {
+            $this->assertSame('delete', $entries[0]->action);
+            $this->assertSame('proposal', $entries[0]->external_type);
+            $this->assertSame(1, $entries[0]->external_id);
+            $this->assertSame($userId, $entries[0]->user_id);
+            $detail = json_decode($entries[0]->detail, true);
+            $this->assertSame(1, $detail['user_id']);
+            $this->assertSame($state, $detail['state']);
+        }
+    }
+
+    public function testBulkActionsAreOnlyAvailableThroughTheApi(): void
+    {
+        $proposals = $this->getTableLocator()->get('Proposals');
+        $before = $proposals->get(1)->toArray();
+        $this->adminSession();
+        $this->enableCsrfToken();
+
+        $this->post('/proposals', ['approve' => '1', 'selection' => [1]]);
+
+        $this->assertResponseCode(405);
+        $this->assertEquals($before, $proposals->get(1)->toArray());
+        $this->assertMailCount(0);
     }
 }

@@ -55,8 +55,6 @@ class StateChangingActionsTest extends MyIntegrationTestCase
             ['/proposals/admin-approve/1', 'Proposals', 1, 'approved', true],
             ['/proposals/admin-reject/1', 'Proposals', 1, 'rejected', true],
             ['/proposals/duplicate/1', 'Proposals', 1, 'duplicate', false],
-            ['/proposals/delete/1', 'Proposals', 1, 'delete', false],
-            ['/forms/delete/1', 'Forms', 1, 'delete', false],
             ['/attachments/delete/1', 'Attachments', 1, 'delete', false],
             ['/form-attachments/delete/1', 'FormAttachments', 1, 'delete', false],
             ['/curricula/delete/2', 'Curricula', 2, 'delete', true],

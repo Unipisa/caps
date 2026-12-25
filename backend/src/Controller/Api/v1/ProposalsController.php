@@ -195,6 +195,11 @@ class ProposalsController extends RestController
             return;
         }
 
+        // The proposal is gone: keep what is needed to tell which one it was.
+        $this->logProposalAction($p, 'delete', $p->extract([
+            'user_id', 'curriculum_id', 'state', 'submitted_date', 'approved_date',
+        ]));
+
         $this->JSONResponse(ResponseCode::Ok, [], 'The proposal has been successfully deleted.');
     }
 

@@ -4,18 +4,163 @@ declare(strict_types=1);
 namespace App\Test\TestCase\Controller;
 
 use Cake\ORM\TableRegistry;
+use Cake\TestSuite\EmailTrait;
+use Cake\TestSuite\TestEmailTransport;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class FormsControllerTest extends MyIntegrationTestCase
 {
+    use EmailTrait;
+
     public array $fixtures = [
         'app.Degrees',
         'app.Users',
         'app.Forms',
         'app.FormTemplates',
+        'app.FormAttachments',
         'app.Settings',
     ];
+
+    public static function deletionCases(): array
+    {
+        $cases = [];
+        foreach (['draft', 'submitted', 'approved', 'rejected'] as $state) {
+            $cases["owner, $state"] = [1, $state, $state === 'draft'];
+            $cases["admin, $state"] = [2, $state, true];
+            $cases["other student, $state"] = [3, $state, false];
+        }
+        return $cases;
+    }
+
+    #[DataProvider('deletionCases')]
+    public function testOnlyAdminsCanDeleteNonDraftForms(int $userId, string $state, bool $allowed): void
+    {
+        $forms = $this->getTableLocator()->get('Forms');
+        $forms->updateAll(['state' => $state], ['id' => 1]);
+        if ($userId === 2) {
+            $this->adminSession();
+        } else {
+            $this->studentSession($userId);
+        }
+        $this->enableCsrfToken();
+
+        $this->delete('/api/v1/forms/1');
+
+        $this->assertResponseCode($allowed ? 200 : 403);
+        $this->assertSame(!$allowed, $forms->exists(['id' => 1]));
+    }
+
+    private function prepareForm(string $state, string $notifyEmails = ''): void
+    {
+        // Match the MySQL schema, where these columns are datetime (see RecordSecurityTest).
+        $forms = $this->getTableLocator()->get('Forms');
+        foreach (['modified', 'date_submitted', 'date_managed'] as $field) {
+            $forms->getSchema()->setColumnType($field, 'datetime');
+        }
+        $forms->updateAll(
+            ['state' => $state, 'data' => '{"tutor":"tutor@example.com","topic":"Algebra"}'],
+            ['id' => 1],
+        );
+        $this->getTableLocator()->get('FormTemplates')->updateAll(['notify_emails' => $notifyEmails], ['id' => 1]);
+    }
+
+    private function patchState(string $state): void
+    {
+        $token = 'forms-csrf-token';
+        $this->session(['csrfToken' => $token]);
+        $this->configRequest(['headers' => ['Content-Type' => 'application/json', 'X-CSRF-Token' => $token]]);
+        $this->patch('/api/v1/forms/1', json_encode(['state' => $state]));
+    }
+
+    public static function managedStates(): array
+    {
+        return [
+            ['approved', 'Richiesta approvata', 'Modulo approvato'],
+            ['rejected', 'Richiesta negata', 'Modulo non approvato'],
+        ];
+    }
+
+    #[DataProvider('managedStates')]
+    public function testApiNotifiesOwnerOfManagedForm(string $state, string $subject, string $title): void
+    {
+        $this->prepareForm('submitted', 'office@example.com, $tutor, $missing');
+        $this->adminSession();
+
+        $this->patchState($state);
+
+        $this->assertResponseOk();
+        $this->assertSame($state, $this->getTableLocator()->get('Forms')->get(1)->state);
+        $this->assertMailCount(1);
+        $this->assertMailSentTo('mario.rossi@rossi.com');
+        $this->assertSame(
+            ['office@example.com', 'tutor@example.com'],
+            array_keys(TestEmailTransport::getMessages()[0]->getCc()),
+        );
+        $this->assertMailSubjectContains($subject . ': Lorem ipsum dolor sit amet');
+        $this->assertMailContainsHtml($title);
+        $this->assertMailContainsHtml('Algebra');
+        $this->assertMailContainsHtml('href="http://localhost/forms/view/1"');
+    }
+
+    public static function silentTransitions(): array
+    {
+        return [
+            ['submitted', 'draft'],
+            ['approved', 'submitted'],
+            ['approved', 'approved'],
+            ['rejected', 'rejected'],
+        ];
+    }
+
+    #[DataProvider('silentTransitions')]
+    public function testApiDoesNotNotifyOtherTransitions(string $from, string $to): void
+    {
+        $this->prepareForm($from);
+        $this->adminSession();
+
+        $this->patchState($to);
+
+        $this->assertResponseOk();
+        $this->assertMailCount(0);
+    }
+
+    public function testStudentCannotApproveOrTriggerNotification(): void
+    {
+        $this->prepareForm('submitted');
+        $this->studentSession();
+
+        $this->patchState('approved');
+
+        $this->assertResponseCode(403);
+        $this->assertMailCount(0);
+    }
+
+    public function testApprovalSucceedsWhenOwnerHasNoEmail(): void
+    {
+        $this->prepareForm('submitted');
+        $this->getTableLocator()->get('Users')->updateAll(['email' => ''], ['id' => 1]);
+        $this->adminSession();
+
+        $this->patchState('approved');
+
+        $this->assertResponseOk();
+        $this->assertSame('approved', $this->getTableLocator()->get('Forms')->get(1)->state);
+        $this->assertMailCount(0);
+    }
+
+    public function testWebSubmissionStillNotifiesOwner(): void
+    {
+        $this->prepareForm('draft');
+        $this->studentSession();
+        $this->enableCsrfToken();
+
+        $this->post('/forms/edit/1', ['form_template_id' => 1, 'data' => '{"topic":"Algebra"}', 'action' => 'submit']);
+
+        $this->assertResponseCode(302);
+        $this->assertMailCount(1);
+        $this->assertMailSubjectContains('Modulo inviato');
+    }
 
     public static function restrictedIndexUrls(): array
     {

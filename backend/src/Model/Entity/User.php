@@ -137,7 +137,7 @@ class User extends Entity implements IdentityInterface
 
     public function canDeleteForm(Form $form) : bool 
     {
-        return $this['admin'] || ($this['id'] == $form['user_id'] && $form['state'] != "submitted");
+        return $this['admin'] || ($this['id'] == $form['user_id'] && $form['state'] == 'draft');
     }
 
     public function canViewForm(Form $form) : bool

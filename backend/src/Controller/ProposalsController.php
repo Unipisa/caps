@@ -186,6 +186,8 @@ class ProposalsController extends AppController
 
     public function index()
     {
+        $this->request->allowMethod(['get', 'head']);
+
         $proposals = $this->Proposals->find()
             ->contain([ 'Users', 'Curricula', 'Curricula.Degrees' ]);
 
@@ -199,110 +201,6 @@ class ProposalsController extends AppController
         $filterForm = new ProposalsFilterForm($proposals);
         $proposals = $filterForm->validate_and_execute($this->request->getQuery());
         $proposals = $this->applyExportSelection($proposals, 'Proposals.id');
-
-        if ($this->request->is("post")) {
-            if (!$this->user['admin']) {
-                throw new ForbiddenException();
-            }
-
-            $action = null;
-            foreach (['approve', 'reject', 'resubmit', 'redraft', 'delete'] as $i) {
-                if ($this->request->getData($i)) {
-                    if ($action) {
-                        $this->Flash->error(__('Richiesta non valida'));
-                        return $this->redirect([]);
-                    }
-                    $action = $i;
-                }
-            }
-
-            if ($action) {
-                $context = [
-                  'approve' => [
-                      'state' => 'approved',
-                      'plural' => __('approvati'),
-                      'singular' => __('approvato')
-                  ],
-                  'reject' => [
-                      'state' => 'rejected',
-                      'plural' => __('rifiutati'),
-                      'singular' => __('rifiutato')
-                  ],
-                  'resubmit' => [
-                      'state' => 'submitted',
-                      'plural' => __('risottomessi'),
-                      'singular' => __('risottomesso')
-                  ],
-                  'redraft' => [
-                      'state' => 'draft',
-                      'plural' => __('riportati in bozza'),
-                      'singular' => __('riportato in bozza')
-                  ],
-                  'delete' => [
-                      'plural' => __('eliminati'),
-                      'singular' => __('eliminato')
-                  ]][$action];
-
-                $selected = $this->request->getData('selection');
-                if (!$selected) {
-                    $this->Flash->error(__('Nessun piano selezionato'));
-                    return $this->redirect([]);
-                }
-
-                $count = 0;
-                foreach ($selected as $proposal_id) {
-                    $proposal = $this->Proposals->findById($proposal_id)
-                      ->firstOrFail();
-                    if ($action === 'delete') {
-                        if ($this->Proposals->delete($proposal)) {
-                            $count++;
-                        }
-                    } else {
-                        $proposal['state'] = $context['state'];
-
-                        switch ($context['state']) {
-                            case 'approved':
-                                $proposal['approved_date'] = CakeDateTime::now();
-                                break;
-                            case 'submitted':
-                                $proposal['submitted_date'] = CakeDateTime::now();
-                                break;
-                            case 'rejected':
-                                $proposal['approved_date'] = null;
-                                break;
-                            default:
-                                break;
-                        }
-
-                        if ($this->Proposals->save($proposal)) {
-                            if ($context['state'] == 'approved') {
-                                Log::write('debug', 
-                                    'User ' . $this->user->getDisplayName() . ' (user id = ' . $this->user->id . ')'
-                                    . ' approved the proposal with ID = ' . $proposal->id);
-                                $this->notifyApproval($proposal['id']);
-                            }
-                            if ($context['state'] == 'rejected') {
-                                Log::write('debug', 
-                                    'User ' . $this->user->getDisplayName() . ' (user id = ' . $this->user->id . ')'
-                                    . ' rejected the proposal with ID = ' . $proposal->id);
-                                $this->notifyRejection($proposal['id']);
-                            }
-
-                            $count++;
-                        }
-                    }
-                }
-                if ($count > 1) {
-                    $this->Flash->success(__('{count} piani {what}', ['count' => $count, 'what' => $context['plural']]));
-                } elseif ($count == 1) {
-                    $this->Flash->success(__('Piano {what}', ['what' => $context['singular']]));
-                } else {
-                    $this->Flash->success(__('Nessun piano {what}', ['what' => $context['singular']]));
-                }
-
-                return $this->redirect([]);
-            }
-        }
 
         $this->set('data', $proposals);
         $this->viewBuilder()->setOption('serialize', 'data');
@@ -399,40 +297,6 @@ class ProposalsController extends AppController
             ->withType('application/pdf')
             ->withDownload($filename);
 
-    }
-
-    public function delete($id)
-    {
-        $this->request->allowMethod(['post', 'delete']);
-
-        if (! $id) {
-            throw new NotFoundException();
-        }
-
-        // Fetch the proposal from the database
-        $proposal = $this->Proposals->findById($id)
-            ->contain([ 'Users', 'ChosenExams', 'ChosenFreeChoiceExams', 'Curricula' ])
-            ->firstOrFail();
-
-        // Check that the user matches, otherwise he/she may not be allowed to see, let alone delete
-        // of the given proposal.
-        if ($proposal['user']['id'] != $this->user['id'] && ! $this->user['admin']) {
-            throw new ForbiddenException('Utente non autorizzato a eliminare questo piano');
-        }
-
-        if ($proposal['state'] != 'draft' && !$this->user['admin']) {
-            throw new ForbiddenException('Impossibile eliminare un piano se non è in stato \'bozza\'');
-        }
-
-        if ($this->Proposals->delete($proposal)) {
-            $this->logProposalAction($proposal, "delete", $proposal);
-            $this->Flash->success('Piano eliminato');
-        } else {
-            $this->log('Errore nella cancellazione del piano con ID = ' . $proposal['id']);
-            $this->Flash->error('Impossibile eliminare il piano');
-        }
-
-        return $this->redirect([ 'controller' => 'users', 'action' => 'view' ]);
     }
 
     public function duplicate($id)
